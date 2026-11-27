@@ -7,10 +7,9 @@ import { emptyState } from './view-common.js';
 import { toast } from './share.js';
 
 function photoCard(item, index, tokens, order = index) {
-  return `<a class="ph" style="--i:${Math.min(order, 18)}" href="${esc(item.full)}" target="_blank" rel="noopener" title="${esc(
-    item.title,
-  )}">
-    <img src="${esc(item.thumb)}" alt="${esc(item.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+  const title = esc(item.title);
+  return `<a class="ph" style="--i:${Math.min(order, 18)}" href="${esc(item.full)}" target="_blank" rel="noopener" title="${title}">
+    <img src="${esc(item.thumb)}" alt="${title}" loading="lazy" decoding="async" referrerpolicy="no-referrer">
     <span class="ph__cap">${highlight(item.title, tokens)}</span>
   </a>`;
 }
@@ -28,49 +27,39 @@ export async function renderImages(token) {
 </div>`;
 
   setLoading(true);
-  let data;
+  let data = null;
   try {
     data = await imageSearch(q, offset, lang);
   } catch {
-    if (token !== state.token) return;
-    setLoading(false);
-    el.view.innerHTML = `<div class="wrap">${emptyState({
-      title: 'Фотографии не загрузились',
-      text: 'Попробуйте уточнить запрос — например, добавьте город или тип объекта.',
-      actions: '<button class="btn btn--primary" data-retry>Повторить</button>',
-    })}</div>`;
-    return;
+    data = null;
   }
   if (token !== state.token) return;
   setLoading(false);
-  el.footMeta.textContent = `фото · в выдаче ${data.items.length}${data.hasMore ? '+' : ''}`;
 
-  if (!data.items.length) {
+  if (!data || !data.items.length) {
     el.view.innerHTML = `<div class="wrap">${emptyState({
       title: `По запросу «${q}» фотографий не нашлось`,
-      text: 'Попробуйте другое слово или английский вариант запроса.',
+      text: 'Попробуйте уточнить запрос или заглянуть в веб-выдачу.',
       actions: `<a class="btn btn--primary" href="${urlFor({ q, tab: 'web' })}">К веб-результатам</a>
-        <a class="btn" href="${urlFor({ q, tab: 'images' })}" data-retry>Повторить</a>`,
+        <button class="btn" data-retry>Повторить</button>`,
     })}</div>`;
     return;
   }
 
+  el.footMeta.textContent = `фото · ${data.items.length}${data.hasMore ? '+' : ''} · Википедия`;
   el.view.innerHTML = `<div class="wrap wrap--wide">
-  <p class="meta"><b>${data.items.length} фотографий</b><span class="meta__dot">·</span>страница ${page}<span class="meta__dot">·</span>источник: Википедия (${esc(
-    lang,
-  )})</p>
+  <p class="meta"><b>${data.items.length} фотографий</b><span class="meta__dot">·</span>страница ${page}
+    <span class="meta__dot">·</span><a href="${esc(
+      data.items[0].page,
+    )}" target="_blank" rel="noopener">открыть источник</a></p>
   <div class="gallery" id="gallery">${data.items.map((item, index) => photoCard(item, index, tokens)).join('')}</div>
-  <div class="more">
-    ${
-      data.hasMore
-        ? `<button class="btn" type="button" data-images-more>Показать ещё ${IMAGE_PAGE}</button>`
-        : '<span class="meta">Это все фотографии по запросу</span>'
-    }
-  </div>
+  <div class="more">${
+    data.hasMore
+      ? `<button class="btn" type="button" data-images-more>Показать ещё ${IMAGE_PAGE}</button>`
+      : '<span class="meta">Это все фотографии по запросу</span>'
+  }</div>
   <nav class="pager">${
-    page > 1
-      ? `<a class="pager__step" href="${urlFor({ q, tab: 'images', page: page - 1 })}">← Назад</a>`
-      : ''
+    page > 1 ? `<a class="pager__step" href="${urlFor({ q, tab: 'images', page: page - 1 })}">← Назад</a>` : ''
   }<span class="pager__page is-active">${page}</span>${
     data.hasMore ? `<a class="pager__step" href="${urlFor({ q, tab: 'images', page: page + 1 })}">Вперёд →</a>` : ''
   }</nav>
@@ -83,9 +72,9 @@ export async function loadMoreImages(button) {
   button.disabled = true;
   button.textContent = 'Загружаем…';
   try {
-    const nextOffset = state.images + IMAGE_PAGE;
-    const data = await imageSearch(state.q, nextOffset, lang);
-    state.images = nextOffset;
+    const next = state.images + IMAGE_PAGE;
+    const data = await imageSearch(state.q, next, lang);
+    state.images = next;
     const gallery = $('#gallery');
     const start = gallery ? gallery.children.length : 0;
     if (gallery) {
@@ -95,7 +84,7 @@ export async function loadMoreImages(button) {
       );
     }
     button.disabled = !data.hasMore;
-    button.textContent = data.hasMore ? `Показать ещё ${IMAGE_PAGE}` : 'Это все фотографии по запросу';
+    button.textContent = data.hasMore ? `Показать ещё ${IMAGE_PAGE}` : 'Это все фотографии';
   } catch {
     button.disabled = false;
     button.textContent = 'Повторить';
