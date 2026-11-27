@@ -1,4 +1,6 @@
-/* Общие утилиты: экранирование, токены, предложения, сеть и кэш. */
+/* Утилиты: экранирование, язык, подсветка, сеть, кэш */
+
+export const PROXY = 'https://api.allorigins.win/raw?url=';
 
 export const esc = (value) =>
   String(value ?? '').replace(/[&<>"']/g, (char) => {
@@ -84,14 +86,13 @@ export function pathOf(url) {
   }
 }
 
-// \b в JS не работает для кириллицы, поэтому границу слова задаём явно.
+// \b не работает для кириллицы — границу слова задаём явно.
 const ABBREV =
   /(^|[\s(«"'—–-])((?:им|г|гг|ул|д|т|п|ст|рис|см|др|просп|пер|кв|руб|млн|млрд|тыс|вв|н|э|с|до|ок|напр|тов|акад|проф|англ|рус|лат|араб|нид|нем|фр|итал|исп|греч)\.)(?=\s)/gi;
 
 export function sentences(text) {
   const clean = String(text || '').replace(/\s+/g, ' ').trim();
   if (!clean) return [];
-  // Прячем точки в сокращениях и инициалах, чтобы не резать фразу посередине.
   const masked = clean
     .replace(ABBREV, (match, prefix, abbr) => `${prefix}${abbr.slice(0, -1)}\u0001 `)
     .replace(/(\d)\.(\d)/g, '$1\u0001$2')
@@ -101,17 +102,15 @@ export function sentences(text) {
     .filter((sentence) => sentence.length > 1);
 }
 
-export function clampSummary(text, max = 360) {
+export function clampSummary(text, max = 340) {
   const clean = String(text).replace(/\s+/g, ' ').trim();
   if (clean.length <= max) return clean;
   const cut = clean.slice(0, max);
   const stop = cut.lastIndexOf('. ');
-  if (stop > 160) return cut.slice(0, stop + 1);
+  if (stop > 150) return cut.slice(0, stop + 1);
   const space = cut.lastIndexOf(' ');
   return `${cut.slice(0, space > 0 ? space : max).replace(/[,;:—–-]$/, '')}…`;
 }
-
-/* ------------------------------- сеть ---------------------------------- */
 
 export function timeout(ms) {
   if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) return AbortSignal.timeout(ms);
@@ -135,16 +134,19 @@ export async function fetchJson(url, options) {
   return JSON.parse(text);
 }
 
-/* -------------------------------- кэш ---------------------------------- */
+export async function fetchXml(url, options) {
+  const text = await fetchText(url, options);
+  return new DOMParser().parseFromString(text, 'text/xml');
+}
 
 const memory = new Map();
-const TTL = 1000 * 60 * 60;
+const TTL = 1000 * 60 * 40;
 
 function readCache(key) {
   const hot = memory.get(key);
   if (hot && Date.now() - hot.at < TTL) return hot.value;
   try {
-    const raw = localStorage.getItem(`ms:${key}`);
+    const raw = localStorage.getItem(`ms:cache:${key}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || Date.now() - parsed.at > TTL) return null;
@@ -159,20 +161,30 @@ function writeCache(key, value) {
   const entry = { at: Date.now(), value };
   memory.set(key, entry);
   try {
-    localStorage.setItem(`ms:${key}`, JSON.stringify(entry));
+    localStorage.setItem(`ms:cache:${key}`, JSON.stringify(entry));
   } catch {
-    /* приватный режим — обойдёмся памятью */
+    /* приватный режим */
   }
 }
 
 export async function cached(key, producer) {
   const hit = readCache(key);
   if (hit !== null && hit !== undefined) {
-    // Источники возвращают и объекты, и массивы — помечаем кэш аккуратно.
     if (Array.isArray(hit)) return Object.assign(hit.slice(), { fromCache: true });
     return { ...hit, fromCache: true };
   }
   const value = await producer();
   if (value !== null && value !== undefined) writeCache(key, value);
   return value;
+}
+
+export function timeAgo(date) {
+  const diff = Math.max(0, Date.now() - new Date(date).getTime());
+  const min = Math.round(diff / 60000);
+  if (min < 1) return 'только что';
+  if (min < 60) return `${min} мин назад`;
+  const hours = Math.round(min / 60);
+  if (hours < 24) return `${hours} ч назад`;
+  const days = Math.round(hours / 24);
+  return days < 30 ? `${days} дн назад` : new Date(date).toLocaleDateString('ru-RU');
 }
