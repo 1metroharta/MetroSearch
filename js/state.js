@@ -1,13 +1,15 @@
-/* Ссылки на DOM, состояние приложения и построение адресов. */
+/* Ссылки на DOM, состояние и адреса */
 
 export const CHAT_URL = 'https://1metroharta.github.io/metrochat/';
 export const WIKI_LIMIT = 10;
 export const IMAGE_PAGE = 24;
+export const TABS = ['web', 'images', 'video', 'news', 'maps', 'wiki'];
 
 export const $ = (selector, root = document) => root.querySelector(selector);
 
 export const el = {
   body: document.body,
+  html: document.documentElement,
   hero: $('#hero'),
   form: $('#searchForm'),
   input: $('#q'),
@@ -18,7 +20,6 @@ export const el = {
   foot: $('#foot'),
   footMeta: $('#footMeta'),
   tagline: $('#tagline'),
-  chips: $('#chips'),
   progress: $('#progress'),
   sheet: $('#sheet'),
   sheetLink: $('#sheetLink'),
@@ -27,6 +28,13 @@ export const el = {
   sheetNative: $('#sheetNative'),
   toast: $('#toast'),
   shareBtn: $('#shareBtn'),
+  dash: $('#dash'),
+  dashScroll: $('#dashScroll'),
+  dashHint: $('#dashHint'),
+  dashClose: $('#dashClose'),
+  wallBtn: $('#wallBtn'),
+  wallPanel: $('#wallPanel'),
+  install: $('#install'),
 };
 
 export const state = {
@@ -36,9 +44,28 @@ export const state = {
   token: 0,
   map: null,
   images: 0,
+  dashOpen: false,
 };
 
 export const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export const store = {
+  get(key, fallback) {
+    try {
+      const raw = localStorage.getItem(`ms:${key}`);
+      return raw === null ? fallback : JSON.parse(raw);
+    } catch {
+      return fallback;
+    }
+  },
+  set(key, value) {
+    try {
+      localStorage.setItem(`ms:${key}`, JSON.stringify(value));
+    } catch {
+      /* приватный режим */
+    }
+  },
+};
 
 export function urlFor({ q, tab, page }) {
   const params = new URLSearchParams();
