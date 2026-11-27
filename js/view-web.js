@@ -1,8 +1,7 @@
-/* Вкладка «Веб»: ответ Metro AI сверху и список станций. */
+/* Вкладка «Веб»: ответ Metro AI и список результатов */
 
 import { $, el, setLoading, state, urlFor } from './state.js';
-import { webSearch, wikiTop } from './sources.js';
-import { suggest } from './sources-media.js';
+import { suggest, webSearch, wikiTop } from './sources.js';
 import { detectLang, esc, tokensOf } from './util.js';
 import { aiCardSkeleton, buildAnswer, paintAnswer, removeAiCard } from './ai.js';
 import { emptyState, resultItem, skeletonList } from './view-common.js';
@@ -15,7 +14,7 @@ export async function renderWeb(token) {
 
   el.view.innerHTML = `<div class="wrap">
   ${aiCardSkeleton()}
-  <p class="meta"><span class="sk" style="width:150px;height:10px;border-radius:5px"></span></p>
+  <p class="meta"><span class="sk" style="width:150px;height:10px"></span></p>
   ${skeletonList(10)}
 </div>`;
 
@@ -68,10 +67,7 @@ export async function renderWeb(token) {
     holder.hidden = false;
     holder.innerHTML = `<h2 class="related__title">Похожие запросы</h2>
   <div class="related__list">${suggestions
-    .map(
-      (title) =>
-        `<a href="${urlFor({ q: title, tab: 'web' })}" data-query="${esc(title)}">${esc(title)}</a>`,
-    )
+    .map((title) => `<a href="${urlFor({ q: title, tab: 'web' })}" data-query="${esc(title)}">${esc(title)}</a>`)
     .join('')}</div>`;
   }
   el.footMeta.textContent = `язык запроса: ${lang} · ${results.length} станций`;
@@ -86,10 +82,11 @@ async function renderWebFallback(token, q, started, wikiPromise) {
   <p class="meta"><b>веб-выдача не отвечает</b><span class="meta__dot">·</span>${elapsed} с</p>
   ${emptyState({
     title: `По запросу «${q}» веб-станция не ответила`,
-    text: 'Источник открытой выдачи временно недоступен. Загляните в «Википедию» или повторите попытку через пару секунд.',
+    text: 'Источник открытой выдачи временно недоступен. Загляните в «Википедию», «Новости» или повторите попытку через пару секунд.',
     actions: `<a class="btn btn--primary" href="${urlFor({ q, tab: 'web' })}" data-retry>Повторить</a>
-      <a class="btn" href="${urlFor({ q, tab: 'wiki' })}">Открыть Википедию</a>
-      <a class="btn" href="${urlFor({ q, tab: 'images' })}">Фото</a>`,
+      <a class="btn" href="${urlFor({ q, tab: 'wiki' })}">Википедия</a>
+      <a class="btn" href="${urlFor({ q, tab: 'news' })}">Новости</a>
+      <a class="btn" href="${urlFor({ q, tab: 'video' })}">Видео</a>`,
   })}
 </div>`;
 }
