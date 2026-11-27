@@ -1,11 +1,9 @@
-/* Веб-выдача и Википедия. */
+/* Веб-выдача (открытый индекс), Википедия, подсказки */
 
 import { REGION, cached, fetchJson, fetchText, hostOf } from './util.js';
 import { WIKI_LIMIT } from './state.js';
 
 const READER = 'https://r.jina.ai/';
-
-/* ------------------------------ веб-выдача ------------------------------- */
 
 function realHref(raw) {
   if (!raw) return null;
@@ -36,14 +34,14 @@ function parseHtml(source) {
     const key = url.replace(/#.*$/, '').replace(/\/$/, '');
     if (seen.has(key)) return;
     seen.add(key);
-    const snippetNode = node.querySelector('.result__snippet');
-    const urlNode = node.querySelector('.result__url');
+    const snippet = node.querySelector('.result__snippet');
+    const shown = node.querySelector('.result__url');
     out.push({
       url,
       host: hostOf(url),
       title: anchor.textContent.replace(/\s+/g, ' ').trim(),
-      snippet: snippetNode ? snippetNode.textContent.replace(/\s+/g, ' ').trim() : '',
-      display: urlNode ? urlNode.textContent.replace(/\s+/g, ' ').trim() : '',
+      snippet: snippet ? snippet.textContent.replace(/\s+/g, ' ').trim() : '',
+      display: shown ? shown.textContent.replace(/\s+/g, ' ').trim() : '',
     });
   });
   return out;
@@ -67,13 +65,7 @@ function parseMarkdown(source) {
       snippet = line.replace(/[*_`]/g, '');
       break;
     }
-    out.push({
-      url,
-      host: hostOf(url),
-      title: match[1].replace(/\s+/g, ' ').trim(),
-      snippet,
-      display: '',
-    });
+    out.push({ url, host: hostOf(url), title: match[1].trim(), snippet, display: '' });
   }
   return out;
 }
@@ -94,8 +86,6 @@ export async function webSearch(query, lang) {
     return { results };
   });
 }
-
-/* ------------------------------- Википедия ------------------------------- */
 
 export function wikiApi(lang, params) {
   const search = new URLSearchParams({ format: 'json', origin: '*', ...params });
@@ -129,7 +119,6 @@ export async function wikiSearch(query, lang, page = 1) {
         return {
           title: hit.title,
           url: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(String(hit.title).replace(/ /g, '_'))}`,
-          // Википедия отдаёт фрагмент с середины фразы — показываем это явно.
           snippet: /^[A-ZА-ЯЁ«"(]/.test(text) ? text : `…${text}`,
         };
       }),
@@ -153,8 +142,7 @@ export async function wikiTop(query, lang) {
       pithumbsize: '320',
       utf8: '1',
     });
-    const pages = Object.values(data?.query?.pages || {});
-    const page = pages[0];
+    const page = Object.values(data?.query?.pages || {})[0];
     if (!page || !page.extract) return null;
     return {
       title: page.title,
@@ -163,5 +151,15 @@ export async function wikiTop(query, lang) {
       thumb: page.thumbnail?.source || '',
       lang,
     };
+  });
+}
+
+export async function suggest(query, lang) {
+  const key = `sug:${lang}:${query.toLowerCase()}`;
+  return cached(key, async () => {
+    const data = await wikiApi(lang, { action: 'opensearch', search: query, limit: '8', namespace: '0' });
+    const titles = Array.isArray(data?.[1]) ? data[1] : [];
+    const descriptions = Array.isArray(data?.[2]) ? data[2] : [];
+    return titles.map((title, index) => ({ title, hint: descriptions[index] || '' }));
   });
 }
