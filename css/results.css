@@ -1,10 +1,48 @@
-/* Скелетоны и карточки результатов */
+/* Контент, скелеты, результаты, связанные запросы */
+
+.view {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+}
+
+.wrap {
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 24px 22px 64px;
+}
+
+.wrap--wide {
+  max-width: 1200px;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 18px;
+  color: var(--faint);
+  font-size: 0.83rem;
+  animation: fadeIn 0.3s ease;
+}
+
+.meta b {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.meta__dot {
+  color: var(--line-2);
+}
 
 .sk {
-  background: linear-gradient(90deg, rgba(17, 19, 24, 0.06) 25%, rgba(17, 19, 24, 0.1) 37%,
-      rgba(17, 19, 24, 0.06) 63%);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ink) 7%, transparent) 25%, color-mix(in srgb, var(--ink) 12%, transparent) 37%, color-mix(in srgb, var(--ink) 7%, transparent) 63%);
   background-size: 400% 100%;
   animation: shimmer 1.5s ease-in-out infinite;
+  display: inline-block;
+  border-radius: 6px;
 }
 
 @keyframes shimmer {
@@ -18,7 +56,7 @@
 
 .sk-item {
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
+  grid-template-columns: 34px minmax(0, 1fr);
   gap: 14px;
   padding: 16px 0;
 }
@@ -38,18 +76,15 @@
 .sk-item__host {
   width: 132px;
   height: 10px;
-  border-radius: 5px;
 }
 
 .sk-item__title {
   width: 72%;
   height: 17px;
-  border-radius: 6px;
 }
 
 .sk-item__text {
   height: 11px;
-  border-radius: 5px;
 }
 
 .sk-item__text:nth-child(4) {
@@ -68,7 +103,7 @@
   gap: 14px;
   padding: 14px 0 15px;
   animation: fadeUp 0.45s var(--ease) both;
-  animation-delay: calc(var(--i, 0) * 42ms);
+  animation-delay: calc(var(--i, 0) * 40ms);
 }
 
 .item::after {
@@ -86,7 +121,6 @@
 }
 
 .item__rail {
-  position: relative;
   display: grid;
   place-items: start center;
   padding-top: 2px;
@@ -98,19 +132,18 @@
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  border: 2px solid var(--line-strong);
+  border: 2px solid var(--line-2);
   background: var(--paper);
   color: var(--muted);
   font-size: 0.74rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease,
-    transform 0.2s var(--ease);
+  transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease, transform 0.2s var(--ease);
 }
 
 .item:hover .item__dot {
-  border-color: var(--red);
-  background: var(--red);
+  border-color: var(--accent);
+  background: var(--accent);
   color: #fff;
   transform: scale(1.08);
 }
@@ -158,13 +191,13 @@
   text-decoration: none;
   background-image: linear-gradient(currentColor, currentColor);
   background-size: 0 1px;
-  background-position: 0 100%;
   background-repeat: no-repeat;
+  background-position: 0 100%;
   transition: background-size 0.28s var(--ease), color 0.16s ease;
 }
 
 .item__title a:hover {
-  color: var(--blue);
+  color: var(--accent-2);
   background-size: 100% 1px;
 }
 
@@ -204,39 +237,6 @@
   margin-top: 18px;
 }
 
-.btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 18px;
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
-  background: var(--card);
-  color: var(--ink);
-  font-size: 0.92rem;
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
-  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease,
-    transform 0.16s var(--ease);
-}
-
-.btn:hover {
-  border-color: var(--ink);
-  transform: translateY(-1px);
-}
-
-.btn--primary {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--card);
-}
-
-.btn--primary:hover {
-  background: var(--red);
-  border-color: var(--red);
-}
-
 .more {
   display: flex;
   justify-content: center;
@@ -251,7 +251,7 @@
 }
 
 .related__title {
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   font-weight: 660;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -269,16 +269,15 @@
   padding: 7px 14px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: rgba(255, 253, 248, 0.7);
+  background: var(--card);
   color: var(--ink-soft);
   font-size: 0.89rem;
   text-decoration: none;
-  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease,
-    transform 0.16s var(--ease);
+  transition: border-color 0.16s ease, color 0.16s ease, transform 0.16s var(--ease);
 }
 
 .related__list a:hover {
-  border-color: var(--blue);
-  color: var(--blue);
+  border-color: var(--accent-2);
+  color: var(--accent-2);
   transform: translateY(-2px);
 }
