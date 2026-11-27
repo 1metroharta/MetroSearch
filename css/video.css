@@ -1,4 +1,4 @@
-/* Видео и новости */
+/* Видео, новости и раскладка линии маршрута */
 
 .vids {
   display: grid;
@@ -27,6 +27,7 @@
   position: relative;
   aspect-ratio: 16 / 9;
   background: #000;
+  cursor: pointer;
 }
 
 .vid__frame iframe,
@@ -166,16 +167,6 @@
   letter-spacing: -0.01em;
 }
 
-.newsCard__text {
-  color: var(--muted);
-  font-size: 0.89rem;
-  line-height: 1.5;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
 .newsCard__time {
   margin-top: auto;
   color: var(--faint);
@@ -189,4 +180,38 @@
 
 .newsCard--lead .newsCard__title {
   font-size: 1.24rem;
+}
+
+/* Линия маршрута на широком экране: карточки разного размера */
+@media (min-width: 900px) {
+  .route {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    column-gap: 18px;
+    align-items: start;
+  }
+
+  .route::before {
+    left: 13px;
+    bottom: 24px;
+  }
+
+  .station:nth-child(1),
+  .station:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+
+  .station:nth-child(1) .dCard {
+    background: linear-gradient(140deg, color-mix(in srgb, var(--accent-2) 12%, var(--card)), var(--card) 68%);
+  }
+
+  .station:nth-child(2) .dCard {
+    min-height: 100%;
+  }
+}
+
+@media (max-width: 899px) {
+  .route {
+    display: block;
+  }
 }
