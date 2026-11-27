@@ -1,20 +1,39 @@
-/* MetroSearch — точка входа: события интерфейса и запуск. */
+/* MetroSearch 3.0 — запуск и события интерфейса */
 
 import { el, setLoading, state, urlFor } from './js/state.js';
 import { go, readLocation, render, setBeforeRender } from './js/router.js';
 import { bindSuggest, closeSuggest } from './js/suggest.js';
 import { loadMoreImages } from './js/view-images.js';
-import { bindShare, closeSheet, sheetIsOpen } from './js/share.js';
+import { bindShare, closeSheet, sheetIsOpen, toast } from './js/share.js';
+import { addHistory } from './js/history.js';
+import { guard } from './js/profanity.js';
+import { bindDash, closeDash } from './js/dash.js';
+import { bindPanel, initTheme, openPanel } from './js/themes.js';
+import { initPwa } from './js/pwa.js';
 
+initTheme();
 setBeforeRender(closeSuggest);
 bindShare();
 bindSuggest();
+bindDash();
+bindPanel(openPanel);
+initPwa();
 
-el.chips?.addEventListener('click', (event) => {
-  const chip = event.target.closest('[data-chip]');
-  if (!chip) return;
-  el.input.value = chip.dataset.chip;
-  go({ q: chip.dataset.chip, tab: 'web', page: 1 });
+el.form?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const check = guard(el.input.value);
+  if (!check.value) {
+    el.input.focus();
+    return;
+  }
+  if (!check.ok) {
+    el.input.value = check.value;
+    toast('Уберём грубые слова из запроса');
+    return;
+  }
+  closeSuggest();
+  addHistory(check.value);
+  go({ q: check.value, tab: 'web', page: 1 });
 });
 
 el.hero?.addEventListener('click', (event) => {
@@ -48,15 +67,27 @@ el.view?.addEventListener('click', (event) => {
   const queryLink = event.target.closest('[data-query]');
   if (queryLink) {
     event.preventDefault();
-    el.input.value = queryLink.dataset.query;
-    go({ q: queryLink.dataset.query, tab: 'web', page: 1 });
+    const value = queryLink.dataset.query;
+    el.input.value = value;
+    addHistory(value);
+    go({ q: value, tab: 'web', page: 1 });
   }
 });
 
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && sheetIsOpen()) {
-    closeSheet();
-    return;
+  if (event.key === 'Escape') {
+    if (sheetIsOpen()) {
+      closeSheet();
+      return;
+    }
+    if (el.wallPanel && !el.wallPanel.hidden) {
+      el.wallPanel.hidden = true;
+      return;
+    }
+    if (state.dashOpen) {
+      closeDash();
+      return;
+    }
   }
   if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
   const target = event.target;
@@ -71,7 +102,6 @@ document.addEventListener('keydown', (event) => {
 
 window.addEventListener('popstate', () => render());
 
-// При возврате по истории браузер восстанавливает страницу из кэша — синхронизируем состояние.
 window.addEventListener('pageshow', () => {
   const next = readLocation();
   if (next.q !== state.q || next.tab !== state.tab || next.page !== state.page) render();
