@@ -1,49 +1,105 @@
-/* Фото, карты и подсказки. */
+/* Фото из локальной Википедии и карты OpenStreetMap */
 
 import { cached, detectLang, fetchJson } from './util.js';
 import { wikiApi } from './sources.js';
 import { IMAGE_PAGE } from './state.js';
 
-/* --------------------------------- фото ---------------------------------- */
-
-export async function imageSearch(query, offset = 0) {
-  const key = `img:${offset}:${query.toLowerCase()}`;
-  return cached(key, async () => {
-    const search = new URLSearchParams({
-      action: 'query',
-      format: 'json',
-      origin: '*',
-      generator: 'search',
-      gsrsearch: query,
-      gsrnamespace: '6',
-      gsrlimit: String(IMAGE_PAGE),
-      gsroffset: String(offset),
-      prop: 'imageinfo',
-      iiprop: 'url|mime',
-      iiurlwidth: '560',
-    });
-    const data = await fetchJson(`https://commons.wikimedia.org/w/api.php?${search}`, {
-      timeoutMs: 8000,
-    });
-    const pages = Object.values(data?.query?.pages || {}).sort((a, b) => a.index - b.index);
-    const items = pages
-      .map((page) => {
-        const info = page.imageinfo?.[0];
-        if (!info?.thumburl) return null;
-        if (!/^image\/(jpeg|png|webp|svg\+xml|gif)$/i.test(info.mime || '')) return null;
-        return {
-          title: page.title.replace(/^File:/, '').replace(/\.[a-z0-9]+$/i, '').replace(/_/g, ' '),
-          thumb: info.thumburl,
-          full: info.url,
-          page: `https://commons.wikimedia.org/wiki/${encodeURIComponent(page.title)}`,
-        };
-      })
-      .filter(Boolean);
-    return { items, hasMore: items.length >= IMAGE_PAGE };
-  });
+function fileItems(data) {
+  return Object.values(data?.query?.pages || {})
+    .sort((a, b) => (a.index || 0) - (b.index || 0))
+    .map((page) => {
+      const info = page.imageinfo?.[0];
+      if (!info?.thumburl) return null;
+      if (!/^image\/(jpeg|png|webp|gif)$/i.test(info.mime || '')) return null;
+      const name = page.title.replace(/^File:/, '').replace(/\.[a-z0-9]+$/i, '').replace(/_/g, ' ');
+      return {
+        title: name,
+        thumb: info.thumburl,
+        full: info.url || info.thumburl,
+        page: `https://commons.wikimedia.org/wiki/${encodeURIComponent(page.title)}`,
+        source: 'Википедия',
+      };
+    })
+    .filter(Boolean);
 }
 
-/* --------------------------------- карты --------------------------------- */
+function thumbItems(data, lang) {
+  return Object.values(data?.query?.pages || {})
+    .sort((a, b) => (a.index || 0) - (b.index || 0))
+    .map((page) => {
+      const src = page.thumbnail?.source;
+      if (!src) return null;
+      return {
+        title: page.title,
+        thumb: src,
+        full: src,
+        page: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(String(page.title).replace(/ /g, '_'))}`,
+        source: 'статья Википедии',
+      };
+    })
+    .filter(Boolean);
+}
+
+// Сначала ищем файлы в разделе Википедии на языке запроса,
+// затем — обложки подходящих статей. Это даёт тематические снимки
+// вместо случайных файлов из общих хранилищ.
+export async function imageSearch(query, offset = 0, lang) {
+  const language = lang || detectLang(query);
+  const key = `img2:${language}:${offset}:${query.toLowerCase()}`;
+  return cached(key, async () => {
+    let items = [];
+    let hasMore = false;
+
+    try {
+      const files = await wikiApi(language, {
+        action: 'query',
+        generator: 'search',
+        gsrsearch: `${query} filetype:bitmap`,
+        gsrnamespace: '6',
+        gsrlimit: String(IMAGE_PAGE),
+        gsroffset: String(offset),
+        prop: 'imageinfo',
+        iiprop: 'url|mime',
+        iiurlwidth: '520',
+        utf8: '1',
+      });
+      items = fileItems(files);
+      hasMore = items.length >= IMAGE_PAGE;
+    } catch {
+      items = [];
+    }
+
+    if (items.length < 6) {
+      try {
+        const pages = await wikiApi(language, {
+          action: 'query',
+          generator: 'search',
+          gsrsearch: query,
+          gsrlimit: String(IMAGE_PAGE),
+          gsroffset: String(offset),
+          prop: 'pageimages',
+          piprop: 'thumbnail',
+          pithumbsize: '520',
+          utf8: '1',
+        });
+        const extra = thumbItems(pages, language);
+        const seen = new Set(items.map((item) => item.thumb));
+        for (const item of extra) {
+          if (!seen.has(item.thumb)) {
+            items.push(item);
+            seen.add(item.thumb);
+          }
+        }
+        hasMore = hasMore || extra.length >= IMAGE_PAGE;
+      } catch {
+        /* остаёмся с тем, что есть */
+      }
+    }
+
+    if (!items.length) throw new Error('нет фото');
+    return { items, hasMore };
+  });
+}
 
 export async function placeSearch(query) {
   const key = `geo:${query.toLowerCase()}`;
@@ -67,22 +123,5 @@ export async function placeSearch(query) {
         kind: [row.category, row.type].filter(Boolean).join(' · '),
       })),
     };
-  });
-}
-
-/* ------------------------------- подсказки ------------------------------- */
-
-export async function suggest(query, lang) {
-  const key = `sug:${lang}:${query.toLowerCase()}`;
-  return cached(key, async () => {
-    const data = await wikiApi(lang, {
-      action: 'opensearch',
-      search: query,
-      limit: '8',
-      namespace: '0',
-    });
-    const titles = Array.isArray(data?.[1]) ? data[1] : [];
-    const descriptions = Array.isArray(data?.[2]) ? data[2] : [];
-    return titles.map((title, index) => ({ title, hint: descriptions[index] || '' }));
   });
 }
