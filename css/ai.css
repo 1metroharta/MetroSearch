@@ -1,0 +1,177 @@
+/* Карточка Metro AI */
+
+.ai {
+  position: relative;
+  margin-bottom: 24px;
+  padding: 18px 20px 16px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, #fffdf8 0%, #fdf8ef 100%);
+  border: 1px solid rgba(216, 50, 31, 0.16);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+  animation: fadeUp 0.4s var(--ease) both;
+}
+
+.ai::before {
+  content: "";
+  position: absolute;
+  inset: -40% -10% auto;
+  height: 220px;
+  background: conic-gradient(from 0deg, rgba(216, 50, 31, 0.16), rgba(26, 79, 208, 0.14),
+      rgba(15, 122, 86, 0.14), rgba(217, 139, 6, 0.16), rgba(216, 50, 31, 0.16));
+  filter: blur(28px);
+  opacity: 0.7;
+  animation: spin 18s linear infinite;
+  pointer-events: none;
+}
+
+.ai > * {
+  position: relative;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ai__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.ai__badge {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  white-space: nowrap;
+  gap: 7px;
+  padding: 4px 11px 4px 9px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.ai__badge svg {
+  width: 14px;
+  height: 14px;
+}
+
+.ai__status {
+  color: var(--faint);
+  font-size: 0.78rem;
+}
+
+.ai__status.is-done {
+  color: var(--green);
+}
+
+.ai__text {
+  font-size: 1.02rem;
+  line-height: 1.62;
+  color: var(--ink-soft);
+  min-height: 1.6em;
+  white-space: pre-wrap;
+}
+
+.ai__caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: -0.16em;
+  background: var(--red);
+  animation: caret 1s steps(2) infinite;
+}
+
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+.ai__facts {
+  margin-top: 12px;
+  display: grid;
+  gap: 6px;
+}
+
+.ai__facts li {
+  position: relative;
+  padding-left: 20px;
+  color: var(--ink-soft);
+  font-size: 0.94rem;
+  animation: fadeUp 0.4s var(--ease) both;
+}
+
+.ai__facts li::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 0.62em;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--blue);
+  box-shadow: 0 0 0 3px rgba(26, 79, 208, 0.14);
+}
+
+.ai__sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.ai__source {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--muted);
+  font-size: 0.79rem;
+  text-decoration: none;
+  transition: border-color 0.16s ease, color 0.16s ease, transform 0.16s var(--ease);
+}
+
+.ai__source span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai__source:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+  transform: translateY(-1px);
+}
+
+.ai__skeleton {
+  display: grid;
+  gap: 9px;
+  margin-top: 4px;
+}
+
+.ai__skeleton span {
+  height: 12px;
+  border-radius: 6px;
+}
+
+.ai__skeleton span:nth-child(2) {
+  width: 88%;
+}
+
+.ai__skeleton span:nth-child(3) {
+  width: 64%;
+}
