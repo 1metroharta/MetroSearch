@@ -1,43 +1,65 @@
-/* Подсказки при вводе и предзагрузка выдачи. */
+/* Подсказки, история и предзагрузка */
 
 import { el } from './state.js';
-import { webSearch, wikiTop } from './sources.js';
-import { suggest } from './sources-media.js';
+import { suggest, webSearch, wikiTop } from './sources.js';
 import { detectLang, esc } from './util.js';
+import { addHistory, clearHistory, historyList, removeHistory } from './history.js';
 import { go } from './router.js';
 
-let suggestTimer = 0;
-let suggestItems = [];
-let suggestIndex = -1;
+let timer = 0;
+let rows = [];
+let active = -1;
+let mode = 'history';
+
+const ICON_CLOCK =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.6V12l3.1 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+const ICON_SEARCH =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M15.8 15.8 21 21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
 
 export function closeSuggest() {
   if (!el.suggest) return;
   el.suggest.hidden = true;
   el.suggest.innerHTML = '';
-  suggestItems = [];
-  suggestIndex = -1;
+  rows = [];
+  active = -1;
 }
 
-function paintSuggest() {
+function paint() {
   if (!el.suggest) return;
-  if (!suggestItems.length) {
+  if (!rows.length) {
     closeSuggest();
     return;
   }
-  el.suggest.innerHTML = suggestItems
+  const list = rows
     .map(
-      (item, index) => `<li class="suggest__item${index === suggestIndex ? ' is-active' : ''}">
-        <button type="button" data-suggest="${index}">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M15.8 15.8 L21 21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
-          <span>${esc(item.title)}${item.hint ? `<small>${esc(item.hint)}</small>` : ''}</span>
-        </button>
-      </li>`,
+      (row, index) => `<li class="suggest__item${index === active ? ' is-active' : ''}" data-row="${index}">
+    <button type="button">${row.kind === 'history' ? ICON_CLOCK : ICON_SEARCH}<span>${esc(row.title)}${
+      row.hint ? `<small>${esc(row.hint)}</small>` : ''
+    }</span></button>
+  </li>`,
     )
     .join('');
+  const foot =
+    mode === 'history'
+      ? `<div class="suggest__foot"><span>История поиска</span><button type="button" data-clear-history>Очистить</button></div>`
+      : '';
+  el.suggest.innerHTML = `<li class="suggest__group">${mode === 'history' ? 'Недавние запросы' : 'Подсказки'}</li>${list}${foot}`;
   el.suggest.hidden = false;
 }
 
-// Пока человек печатает, тихо подогреваем кэш — Enter открывает результаты сразу.
+function showHistory() {
+  mode = 'history';
+  active = -1;
+  rows = historyList()
+    .slice(0, 8)
+    .map((title) => ({ kind: 'history', title, hint: '' }));
+  if (!rows.length) {
+    closeSuggest();
+    return;
+  }
+  paint();
+}
+
 let prefetchAt = 0;
 let prefetchTimer = 0;
 
@@ -56,55 +78,68 @@ function schedulePrefetch(term) {
 }
 
 export async function loadSuggest(term) {
+  mode = 'suggest';
   try {
     const list = await suggest(term, detectLang(term));
     if (el.input.value.trim() !== term) return;
-    suggestItems = list.filter((item) => item.title && item.title.length < 90).slice(0, 7);
-    suggestIndex = -1;
-    paintSuggest();
+    const history = historyList().filter((item) =>
+      item.toLowerCase().includes(term.toLowerCase()) && item.toLowerCase() !== term.toLowerCase(),
+    );
+    const hints = list
+      .filter((item) => item.title && item.title.length < 90)
+      .slice(0, 7)
+      .map((item) => ({ kind: 'suggest', title: item.title, hint: item.hint }));
+    rows = [...history.slice(0, 2).map((title) => ({ kind: 'history', title, hint: '' })), ...hints];
+    active = -1;
+    paint();
     schedulePrefetch(term);
   } catch {
-    closeSuggest();
+    showHistory();
   }
 }
 
+function choose(index) {
+  const row = rows[index];
+  if (!row) return;
+  el.input.value = row.title;
+  closeSuggest();
+  addHistory(row.title);
+  go({ q: row.title, tab: 'web', page: 1 });
+}
+
 export function bindSuggest() {
-  el.form?.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const value = el.input.value.trim();
-    if (!value) {
-      el.input.focus();
-      return;
-    }
-    closeSuggest();
-    go({ q: value, tab: 'web', page: 1 });
+  el.input?.addEventListener('focus', () => {
+    if (!el.input.value.trim()) showHistory();
+  });
+
+  el.input?.addEventListener('click', () => {
+    if (!el.input.value.trim() && !rows.length) showHistory();
   });
 
   el.input?.addEventListener('input', () => {
     const term = el.input.value.trim();
     el.clear.hidden = !el.input.value;
-    clearTimeout(suggestTimer);
+    clearTimeout(timer);
     if (term.length < 2) {
-      closeSuggest();
+      showHistory();
       return;
     }
-    suggestTimer = setTimeout(() => loadSuggest(term), 130);
+    timer = setTimeout(() => loadSuggest(term), 140);
   });
 
   el.input?.addEventListener('keydown', (event) => {
-    if (el.suggest.hidden || suggestItems.length === 0) return;
+    if (el.suggest.hidden || !rows.length) {
+      if (event.key === 'ArrowDown') showHistory();
+      return;
+    }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
-      suggestIndex =
-        (suggestIndex + (event.key === 'ArrowDown' ? 1 : -1) + suggestItems.length) %
-        suggestItems.length;
-      paintSuggest();
+      active = (active + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length;
+      paint();
       el.suggest.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' });
-    } else if (event.key === 'Enter' && suggestIndex >= 0) {
+    } else if (event.key === 'Enter' && active >= 0) {
       event.preventDefault();
-      el.input.value = suggestItems[suggestIndex].title;
-      closeSuggest();
-      go({ q: el.input.value, tab: 'web', page: 1 });
+      choose(active);
     } else if (event.key === 'Escape') {
       closeSuggest();
     }
@@ -113,27 +148,36 @@ export function bindSuggest() {
   el.input?.addEventListener('blur', () => {
     setTimeout(() => {
       if (!el.form?.contains(document.activeElement)) closeSuggest();
-    }, 130);
+    }, 140);
   });
 
   el.clear?.addEventListener('click', () => {
     el.input.value = '';
     el.clear.hidden = true;
-    closeSuggest();
+    showHistory();
     el.input.focus();
   });
 
   el.suggest?.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-suggest]');
-    if (!button) return;
-    const item = suggestItems[Number(button.dataset.suggest)];
-    if (!item) return;
-    el.input.value = item.title;
-    closeSuggest();
-    go({ q: item.title, tab: 'web', page: 1 });
+    if (event.target.closest('[data-clear-history]')) {
+      clearHistory();
+      closeSuggest();
+      return;
+    }
+    const row = event.target.closest('[data-row]');
+    if (!row) return;
+    choose(Number(row.dataset.row));
+  });
+
+  el.suggest?.addEventListener('mousedown', (event) => {
+    const del = event.target.closest('[data-del]');
+    if (!del) return;
+    event.preventDefault();
   });
 
   document.addEventListener('click', (event) => {
     if (!el.form?.contains(event.target)) closeSuggest();
   });
 }
+
+export { removeHistory };
