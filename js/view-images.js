@@ -1,8 +1,8 @@
-/* Вкладка «Фото». */
+/* Вкладка «Фото» */
 
 import { $, el, setLoading, state, urlFor, IMAGE_PAGE } from './state.js';
 import { imageSearch } from './sources-media.js';
-import { esc, highlight, tokensOf } from './util.js';
+import { detectLang, esc, highlight, tokensOf } from './util.js';
 import { emptyState } from './view-common.js';
 import { toast } from './share.js';
 
@@ -16,33 +16,34 @@ function photoCard(item, index, tokens, order = index) {
 }
 
 export async function renderImages(token) {
-  const { q } = state;
+  const { q, page } = state;
+  const lang = detectLang(q);
   const tokens = tokensOf(q);
-  const offset = (state.page - 1) * IMAGE_PAGE;
+  const offset = (page - 1) * IMAGE_PAGE;
   state.images = offset;
 
   el.view.innerHTML = `<div class="wrap wrap--wide">
-  <p class="meta"><span class="sk" style="width:170px;height:10px;border-radius:5px"></span></p>
+  <p class="meta"><span class="sk" style="width:170px;height:10px"></span></p>
   <div class="gallery">${Array.from({ length: 12 }, () => '<div class="ph ph--sk"></div>').join('')}</div>
 </div>`;
 
   setLoading(true);
   let data;
   try {
-    data = await imageSearch(q, offset);
+    data = await imageSearch(q, offset, lang);
   } catch {
     if (token !== state.token) return;
     setLoading(false);
-    el.view.innerHTML = `<div class="wrap"><p class="meta"><b>фото не загрузились</b></p>${emptyState({
-      title: 'Не удалось получить фотографии',
-      text: 'Попробуйте ещё раз через несколько секунд.',
+    el.view.innerHTML = `<div class="wrap">${emptyState({
+      title: 'Фотографии не загрузились',
+      text: 'Попробуйте уточнить запрос — например, добавьте город или тип объекта.',
       actions: '<button class="btn btn--primary" data-retry>Повторить</button>',
     })}</div>`;
     return;
   }
   if (token !== state.token) return;
   setLoading(false);
-  el.footMeta.textContent = `фото · найдено ${data.items.length}${data.hasMore ? '+' : ''}`;
+  el.footMeta.textContent = `фото · в выдаче ${data.items.length}${data.hasMore ? '+' : ''}`;
 
   if (!data.items.length) {
     el.view.innerHTML = `<div class="wrap">${emptyState({
@@ -55,10 +56,10 @@ export async function renderImages(token) {
   }
 
   el.view.innerHTML = `<div class="wrap wrap--wide">
-  <p class="meta"><b>${data.items.length} фотографий</b><span class="meta__dot">·</span>страница ${state.page}</p>
-  <div class="gallery" id="gallery">${data.items
-    .map((item, index) => photoCard(item, index, tokens))
-    .join('')}</div>
+  <p class="meta"><b>${data.items.length} фотографий</b><span class="meta__dot">·</span>страница ${page}<span class="meta__dot">·</span>источник: Википедия (${esc(
+    lang,
+  )})</p>
+  <div class="gallery" id="gallery">${data.items.map((item, index) => photoCard(item, index, tokens)).join('')}</div>
   <div class="more">
     ${
       data.hasMore
@@ -67,24 +68,23 @@ export async function renderImages(token) {
     }
   </div>
   <nav class="pager">${
-    state.page > 1
-      ? `<a class="pager__step" href="${urlFor({ q, tab: 'images', page: state.page - 1 })}">← Назад</a>`
+    page > 1
+      ? `<a class="pager__step" href="${urlFor({ q, tab: 'images', page: page - 1 })}">← Назад</a>`
       : ''
-  }<span class="pager__page is-active">${state.page}</span>${
-    data.hasMore
-      ? `<a class="pager__step" href="${urlFor({ q, tab: 'images', page: state.page + 1 })}">Вперёд →</a>`
-      : ''
+  }<span class="pager__page is-active">${page}</span>${
+    data.hasMore ? `<a class="pager__step" href="${urlFor({ q, tab: 'images', page: page + 1 })}">Вперёд →</a>` : ''
   }</nav>
 </div>`;
 }
 
 export async function loadMoreImages(button) {
   const tokens = tokensOf(state.q);
+  const lang = detectLang(state.q);
   button.disabled = true;
   button.textContent = 'Загружаем…';
   try {
     const nextOffset = state.images + IMAGE_PAGE;
-    const data = await imageSearch(state.q, nextOffset);
+    const data = await imageSearch(state.q, nextOffset, lang);
     state.images = nextOffset;
     const gallery = $('#gallery');
     const start = gallery ? gallery.children.length : 0;
