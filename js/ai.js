@@ -5,9 +5,18 @@ import { $, reduceMotion } from './state.js';
 
 export const SPARKLE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l1.9 5.1 5.1 1.9-5.1 1.9L12 16.6l-1.9-5.1L5 9.6l5.1-1.9L12 2.6z" fill="currentColor"/><path d="M18.5 15.2l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9.9-2.4z" fill="currentColor" opacity=".7"/></svg>`;
 
+const siteOf = (host) => String(host || '').split('.').slice(-2).join('.');
+
 export function buildAnswer(query, wiki, results) {
   const tokens = tokensOf(query);
   const sources = [];
+  const seenSites = new Set();
+  const addSource = (source) => {
+    const site = siteOf(source.host || source.title);
+    if (!site || seenSites.has(site)) return;
+    seenSites.add(site);
+    sources.push(source);
+  };
   let summary = '';
   let facts = [];
 
@@ -42,7 +51,7 @@ export function buildAnswer(query, wiki, results) {
       })
       .slice(0, 3)
       .map((sentence) => sentence.replace(/\s+/g, ' '));
-    sources.push({ title: wiki.title, url: wiki.url, host: 'wikipedia.org' });
+    addSource({ title: wiki.title, url: wiki.url, host: 'wikipedia.org' });
   }
 
   if (results && results.length) {
@@ -66,9 +75,9 @@ export function buildAnswer(query, wiki, results) {
         `По запросу «${query}» есть материалы в открытых источниках.`;
       if (summary.length > 340) summary = `${summary.slice(0, 335).trim()}…`;
     }
-    for (const item of results.slice(0, 3)) {
+    for (const item of results.slice(0, 6)) {
       if (sources.some((source) => source.url === item.url)) continue;
-      sources.push({ title: item.title, url: item.url, host: item.host });
+      addSource({ title: item.title, url: item.url, host: item.host });
     }
   }
 
@@ -149,12 +158,24 @@ export function paintAnswer(answer) {
   const card = $('#aiCard');
   if (!card) return;
   card.innerHTML = aiCardContent(answer);
-  typewrite($('#aiText'), answer.summary);
-  card.querySelector('[data-ai-more]')?.addEventListener('click', (event) => {
+
+  const text = $('#aiText');
+  const more = card.querySelector('[data-ai-more]');
+  const fit = () => {
+    if (!text || !more) return;
+    const line = Number.parseFloat(getComputedStyle(text).lineHeight) || 24;
+    if (text.scrollHeight <= line * 6 + 4) {
+      text.classList.remove('is-clamped');
+      more.remove();
+    }
+  };
+
+  typewrite(text, answer.summary, fit);
+  more?.addEventListener('click', (event) => {
     const button = event.currentTarget;
-    const text = $('#aiText');
-    if (!text) return;
-    const collapsed = text.classList.toggle('is-clamped');
+    const body = $('#aiText');
+    if (!body) return;
+    const collapsed = body.classList.toggle('is-clamped');
     button.classList.toggle('is-open', !collapsed);
     const label = button.querySelector('span');
     if (label) label.textContent = collapsed ? 'Читать дальше' : 'Свернуть';

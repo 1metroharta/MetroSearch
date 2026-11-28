@@ -1,9 +1,69 @@
 /* Веб-выдача (открытый индекс), Википедия, подсказки */
 
-import { REGION, cached, fetchJson, fetchText, hostOf } from './util.js';
+import { cached, fetchJson, fetchText, hostOf } from './util.js';
 import { WIKI_LIMIT } from './state.js';
 
 const READER = 'https://r.jina.ai/';
+
+function plain(text) {
+  return String(text ?? '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function rowsFromFeed(text) {
+  const data = JSON.parse(text);
+  const items = Array.isArray(data?.items) ? data.items : [];
+  return items
+    .map((row) => {
+      const url = String(row.link || '').replace(/^http:/i, 'https:');
+      return {
+        url,
+        host: hostOf(url),
+        title: plain(row.title).replace(/\s+-\s+[^-]{2,40}$/, ''),
+        snippet: plain(row.description).slice(0, 300),
+        display: '',
+      };
+    })
+    .filter((row) => row.title && /^https?:/i.test(row.url));
+}
+
+// Свежие материалы по запросу: Google News отдаёт RSS, rss2json — читаемый JSON.
+async function newsRows(query, lang) {
+  const locale = lang === 'ru' ? { hl: 'ru', gl: 'RU', ceid: 'RU:ru' } : { hl: 'en-US', gl: 'US', ceid: 'US:en' };
+  const params = new URLSearchParams({ ...locale, q: query });
+  const feed = `https://news.google.com/rss/search?${params.toString()}`;
+  const text = await fetchText(
+    `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(feed)}&count=20`,
+    { timeoutMs: 4500 },
+  );
+  return rowsFromFeed(text).slice(0, 8);
+}
+
+async function wikiFallback(query, lang) {
+  const data = await wikiApi(lang, {
+    action: 'query',
+    list: 'search',
+    srsearch: query,
+    srlimit: '12',
+    srprop: 'snippet',
+    utf8: '1',
+  });
+  return (data?.query?.search || []).map((hit) => ({
+    url: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(String(hit.title).replace(/ /g, '_'))}`,
+    host: `${lang}.wikipedia.org`,
+    title: plain(hit.title),
+    snippet: plain(hit.snippet),
+    display: '',
+  }));
+}
 
 function realHref(raw) {
   if (!raw) return null;
@@ -71,19 +131,35 @@ function parseMarkdown(source) {
 }
 
 export async function webSearch(query, lang) {
-  const key = `web:${lang}:${query.toLowerCase()}`;
+  const key = `web3:${lang}:${query.toLowerCase()}`;
   return cached(key, async () => {
-    const region = REGION[lang] || 'wt-wt';
-    const target = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}&kl=${region}`;
-    const body = await fetchText(READER + target, {
-      timeoutMs: 9000,
-      headers: { 'x-return-format': 'html' },
-      accept: 'text/html',
-    });
-    let results = parseHtml(body);
-    if (results.length === 0) results = parseMarkdown(body);
-    if (results.length === 0) throw new Error('пустая выдача');
-    return { results };
+    const newsPromise = newsRows(query, lang).catch(() => []);
+    const wikiPromise = wikiFallback(query, lang).catch(() => []);
+
+    // Свежие ссылки — бонус: не ждём их дольше 1,8 с.
+    const fresh = await Promise.race([
+      newsPromise,
+      new Promise((resolve) => setTimeout(() => resolve([]), 1800)),
+    ]);
+    const articles = await wikiPromise;
+    if (!fresh.length && !articles.length) throw new Error('пустая выдача');
+
+    // Смешиваем: свежие ссылки и статьи Википедии, без повторов.
+    const rows = [];
+    const seen = new Set();
+    const add = (row) => {
+      const key = row.url.replace(/#.*$/, '').replace(/\/$/, '');
+      if (!row.title || !key || seen.has(key)) return;
+      seen.add(key);
+      rows.push(row);
+    };
+    const max = Math.max(articles.length, fresh.length);
+    for (let index = 0; index < max; index += 1) {
+      if (articles[index]) add(articles[index]);
+      if (articles[index + 1]) add(articles[index + 1]);
+      if (fresh[index]) add(fresh[index]);
+    }
+    return { results: rows.slice(0, 20) };
   });
 }
 
