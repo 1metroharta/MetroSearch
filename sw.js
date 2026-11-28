@@ -1,6 +1,6 @@
-/* MetroSearch 3.0 — офлайн-оболочка */
+/* MetroSearch 3.1 — офлайн-оболочка */
 
-const CACHE = 'metrosearch-v3';
+const CACHE = 'metrosearch-v3-1';
 const SHELL = [
   './',
   './index.html',
@@ -17,6 +17,8 @@ const SHELL = [
   './css/media.css',
   './css/dash.css',
   './css/ui.css',
+  './css/patch.css',
+  './css/patch2.css',
   './js/state.js',
   './js/util.js',
   './js/profanity.js',
@@ -30,6 +32,9 @@ const SHELL = [
   './js/pwa.js',
   './js/share.js',
   './js/ai.js',
+  './js/extras.js',
+  './js/eggs.js',
+  './js/searchbar.js',
   './js/view-common.js',
   './js/view-web.js',
   './js/view-images.js',
