@@ -122,9 +122,9 @@ async function renderWebFallback(token, q, started, wikiPromise) {
     title: `По запросу «${q}» веб-станция не ответила`,
     text: 'Источник открытой выдачи временно недоступен. Загляните в «Википедию», «Новости» или повторите попытку через пару секунд.',
     actions: `<a class="btn btn--primary" href="${urlFor({ q, tab: 'web' })}" data-retry>Повторить</a>
-      <a class="btn" href="${urlFor({ q, tab: 'wiki' })}>Википедия</a>
-      <a class="btn" href="${urlFor({ q, tab: 'news' })}>Новости</a>
-      <a class="btn" href="${urlFor({ q, tab: 'video' })}>Видео</a>`,
+      <a class="btn" href="${urlFor({ q, tab: 'wiki' })}">Википедия</a>
+      <a class="btn" href="${urlFor({ q, tab: 'news' })}">Новости</a>
+      <a class="btn" href="${urlFor({ q, tab: 'video' })}">Видео</a>`,
   })}
 </div>`;
 }
