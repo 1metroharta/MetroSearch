@@ -36,4 +36,8 @@ export function bindEggs() {
       toast('MetroSearch 1998 — добро пожаловать в девяностые');
     }
   });
+
+  window.addEventListener('popstate', () => {
+    if (!new URLSearchParams(location.search).get('q')) resetEggs();
+  });
 }
