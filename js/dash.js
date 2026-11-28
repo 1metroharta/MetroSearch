@@ -190,12 +190,20 @@ export function bindDash() {
     window.dispatchEvent(new PopStateEvent('popstate'));
   });
 
+  // Свайп вверх открывает линию маршрута только с главного экрана и не из панелей:
+  // иначе прокрутка настроек оформления при закрытии открывала линию маршрута.
+  const overlayOpen = () =>
+    Boolean(
+      document.querySelector('#wallPanel:not([hidden]), #sheet:not([hidden]), #seSheet:not([hidden]), #vidModal'),
+    );
   let startY = 0;
   let tracking = false;
   document.addEventListener(
     'touchstart',
     (event) => {
-      if (state.dashOpen || el.body.dataset.view !== 'home') return;
+      tracking = false;
+      if (state.dashOpen || el.body.dataset.view !== 'home' || overlayOpen()) return;
+      if (event.target.closest('.sheet, #seSheet, #vidModal, .dash')) return;
       startY = event.touches[0].clientY;
       tracking = true;
     },
@@ -206,15 +214,19 @@ export function bindDash() {
     (event) => {
       if (!tracking) return;
       tracking = false;
+      if (state.dashOpen || overlayOpen()) return;
       const endY = event.changedTouches[0].clientY;
       if (startY - endY > 90) openDash();
     },
     { passive: true },
   );
+  document.addEventListener('touchcancel', () => {
+    tracking = false;
+  }, { passive: true });
 
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && state.dashOpen) closeDash();
-    if (event.key === 'ArrowUp' && !state.dashOpen && el.body.dataset.view === 'home') {
+    if (event.key === 'ArrowUp' && !state.dashOpen && el.body.dataset.view === 'home' && !overlayOpen()) {
       const typing = event.target instanceof HTMLElement && event.target.tagName === 'INPUT';
       if (!typing) openDash();
     }

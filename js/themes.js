@@ -73,7 +73,10 @@ export function currentWall() {
     const photos = WALLS.filter((item) => item.u);
     return photos[day % photos.length].id;
   }
-  return store.get('wall', 'auto');
+  const saved = store.get('wall', 'auto');
+  // Своё фото могло не сохраниться в localStorage — тогда не оставляем пустой экран.
+  if (saved === 'custom' && !store.get('wallCustom', '')) return 'auto';
+  return saved;
 }
 
 const paintColors = (theme) => {
@@ -122,9 +125,62 @@ export function applyWall(id) {
   }
 }
 
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+let spatialOn = store.get('wall3d', false) === true;
+let gyroZero = null;
+
+function setTilt(x, y) {
+  el.html.style.setProperty('--tilt-x', x.toFixed(3));
+  el.html.style.setProperty('--tilt-y', y.toFixed(3));
+}
+
+function resetTilt() {
+  gyroZero = null;
+  setTilt(0, 0);
+}
+
+function onPointerMove(event) {
+  if (!spatialOn || event.pointerType === 'touch' || event.pointerType === 'pen') return;
+  setTilt(
+    clamp((event.clientX / Math.max(1, window.innerWidth) - 0.5) * 2, -1, 1),
+    clamp((event.clientY / Math.max(1, window.innerHeight) - 0.5) * 2, -1, 1),
+  );
+}
+
+function onDeviceOrientation(event) {
+  if (!spatialOn) return;
+  if (event.gamma == null && event.beta == null) return;
+  if (gyroZero === null && event.beta != null) gyroZero = event.beta;
+  const x = clamp((event.gamma || 0) / 32, -1, 1);
+  const y = clamp(((event.beta ?? gyroZero ?? 45) - (gyroZero ?? 45)) / 32, -1, 1);
+  setTilt(x, y);
+}
+
+export function initSpatial() {
+  el.body.classList.toggle('has-3d', spatialOn);
+  window.addEventListener('pointermove', onPointerMove, { passive: true });
+  window.addEventListener('deviceorientation', onDeviceOrientation, { passive: true });
+  window.addEventListener('blur', resetTilt);
+}
+
+export function setSpatial(on) {
+  spatialOn = on === true;
+  store.set('wall3d', spatialOn);
+  el.body.classList.toggle('has-3d', spatialOn);
+  if (!spatialOn) {
+    resetTilt();
+    return;
+  }
+  // iOS отдаёт датчик наклона только после разрешения из жеста пользователя.
+  const request = window.DeviceOrientationEvent?.requestPermission;
+  if (typeof request === 'function') request.call(window.DeviceOrientationEvent).catch(() => {});
+}
+
 export function initTheme() {
   paintColors(currentTheme());
   applyWall(currentWall());
+  initSpatial();
 
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
     if (!isAutoTheme()) return;
@@ -139,6 +195,7 @@ export function paintPanel() {
   const wall = currentWall();
   const custom = store.get('wallCustom', '');
   const daily = store.get('wallDaily', false);
+  const spatial = store.get('wall3d', false) === true;
 
   const themes = THEMES.map(
     (item) => `<button class="themeChip${item.id === theme && !isAutoTheme() ? ' is-on' : ''}" type="button" data-theme-id="${item.id}">${esc(item.name)}</button>`,
@@ -179,6 +236,10 @@ export function paintPanel() {
         <span class="toggle__text"><b>Новые обои каждый день</b><small>Каждое утро — новая фотография</small></span>
         <span class="toggle__track"></span>
       </button>
+      <button class="toggle${spatial ? ' is-on' : ''}" type="button" data-wall-3d>
+        <span class="toggle__text"><b>Пространственный 3D-эффект</b><small>Обои двигаются за наклоном телефона или курсором</small></span>
+        <span class="toggle__track"></span>
+      </button>
     </div>
   </div>
 </div>`;
@@ -211,6 +272,7 @@ export function bindPanel(open) {
     }
     const wall = event.target.closest('[data-wall-id]');
     if (wall) {
+      store.set('wallDaily', false);
       applyWall(wall.dataset.wallId);
       paintPanel();
       toast('Обои обновлены');
@@ -218,8 +280,16 @@ export function bindPanel(open) {
     }
     if (event.target.closest('[data-wall-random]')) {
       const photos = WALLS.filter((item) => item.u);
+      store.set('wallDaily', false);
       applyWall(photos[Math.floor(Math.random() * photos.length)].id);
       paintPanel();
+      return;
+    }
+    if (event.target.closest('[data-wall-3d]')) {
+      const next = store.get('wall3d', false) !== true;
+      setSpatial(next);
+      paintPanel();
+      toast(next ? '3D-эффект включён — наклоните телефон' : '3D-эффект выключен');
       return;
     }
     if (event.target.closest('[data-wall-daily]')) {
@@ -239,16 +309,17 @@ export function bindPanel(open) {
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
-        const scale = Math.min(1, 1400 / Math.max(img.width, img.height));
+        const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
         const canvas = document.createElement('canvas');
         canvas.width = Math.round(img.width * scale);
         canvas.height = Math.round(img.height * scale);
         canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
         try {
-          store.set('wallCustom', canvas.toDataURL('image/jpeg', 0.82));
+          const saved = store.set('wallCustom', canvas.toDataURL('image/jpeg', 0.78));
+          store.set('wallDaily', false);
           applyWall('custom');
           paintPanel();
-          toast('Свои обои установлены');
+          toast(saved ? 'Свои обои установлены' : 'Не хватило места в браузере — фото не сохранено');
         } catch {
           toast('Не удалось сохранить фото');
         }
