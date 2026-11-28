@@ -72,22 +72,22 @@ export async function renderWeb(token) {
   <div class="related" id="related" hidden></div>
 </div>`;
 
+  const paintList = (rows) => {
+    if (token !== state.token) return;
+    const next = (rows || []).slice(0, FULL_BATCH);
+    if (next.length <= shown) return;
+    shown = next.length;
+    const list = $('#webList');
+    if (list) list.innerHTML = listHtml(next, tokens);
+    const meta = $('#webMeta');
+    if (meta) meta.innerHTML = metaHtml(shown, elapsed, false);
+    el.footMeta.textContent = `язык запроса: ${lang} · ${shown} станций`;
+  };
+
   // Ещё 6 результатов: источники догружаются в фоне и список просто дополняется.
-  if (data.more) {
-    data.more
-      .then((all) => {
-        if (token !== state.token) return;
-        const rows = (all || []).slice(0, FULL_BATCH);
-        if (rows.length <= shown) return;
-        shown = rows.length;
-        const list = $('#webList');
-        if (list) list.innerHTML = listHtml(rows, tokens);
-        const meta = $('#webMeta');
-        if (meta) meta.innerHTML = metaHtml(shown, elapsed, false);
-        el.footMeta.textContent = `язык запроса: ${lang} · ${shown} станций`;
-      })
-      .catch(() => {});
-  }
+  if (data.more) data.more.then(paintList).catch(() => {});
+  // Поздняя порция (резервный поисковик): список дополняется, даже если вторая уже прошла.
+  if (data.late) data.late.then(paintList).catch(() => {});
 
   const [wiki, related] = await Promise.all([wikiPromise, relatedPromise]);
   if (token !== state.token) return;
