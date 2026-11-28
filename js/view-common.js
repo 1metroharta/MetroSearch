@@ -2,6 +2,13 @@
 
 import { esc, highlight, pathOf } from './util.js';
 
+const favicon = (host) =>
+  `https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(host || 'example.com')}`;
+
+function favBadge(host) {
+  return `<span class="item__fav"><img src="${favicon(host)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"></span>`;
+}
+
 export function skeletonList(count) {
   return `<ol class="list">${Array.from(
     { length: count },
@@ -29,7 +36,7 @@ export function resultItem(item, index, tokens) {
   const path = pathOf(item.url);
   const displayHost = item.display ? item.display.split('/')[0] : item.host;
   return `<li class="item" style="--i:${Math.min(index, 12)}">
-  <div class="item__rail" aria-hidden="true"><span class="item__dot">${index + 1}</span></div>
+  <div class="item__rail" aria-hidden="true">${favBadge(item.host || displayHost)}</div>
   <div class="item__body">
     <a class="item__site" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer nofollow">
       <span class="item__host">${esc(displayHost || item.host)}</span><span class="item__path">${esc(path)}</span>
@@ -45,7 +52,7 @@ export function resultItem(item, index, tokens) {
 
 export function wikiItem(item, index, tokens, lang, offset = 0) {
   return `<li class="item" style="--i:${Math.min(index, 12)}">
-  <div class="item__rail" aria-hidden="true"><span class="item__dot">${offset + index + 1}</span></div>
+  <div class="item__rail" aria-hidden="true">${favBadge(`${lang}.wikipedia.org`)}</div>
   <div class="item__body">
     <a class="item__site" href="${esc(item.url)}" target="_blank" rel="noopener">
       <span class="item__host">${esc(lang)}.wikipedia.org</span><span class="item__path">/wiki/${esc(
