@@ -1,4 +1,4 @@
-/* Metro AI: собирает короткий ответ из открытых источников и печатает его. */
+/* Metro AI: короткий ответ из открытых источников. */
 
 import { clampSummary, esc, sentences, tokensOf } from './util.js';
 import { $, reduceMotion } from './state.js';
@@ -11,7 +11,6 @@ export function buildAnswer(query, wiki, results) {
   let summary = '';
   let facts = [];
 
-  // Ответ по статье берём только если она действительно про запрос.
   const stem = (token) => token.slice(0, Math.max(4, token.length - 2));
   const titleHay = String(wiki?.title || '').toLowerCase();
   const bodyHay = String(wiki?.extract || '').slice(0, 260).toLowerCase();
@@ -51,18 +50,14 @@ export function buildAnswer(query, wiki, results) {
       const scored = results
         .map((item) => {
           const haystack = `${item.title} ${item.snippet}`.toLowerCase();
-          const score = tokens.reduce((sum, token) => {
-            const needle = stem(token);
-            return sum + (haystack.includes(needle) ? 1 : 0);
-          }, 0);
+          const score = tokens.reduce((sum, token) => sum + (haystack.includes(stem(token)) ? 1 : 0), 0);
           return { item, score };
         })
         .sort((a, b) => b.score - a.score);
-      const best = scored
+      const text = scored
         .slice(0, 2)
         .map((row) => row.item)
-        .filter(Boolean);
-      const text = best
+        .filter(Boolean)
         .map((item) => (item.snippet || item.title).replace(/\s+/g, ' '))
         .filter(Boolean)
         .join(' ');
@@ -97,9 +92,8 @@ export function typewrite(node, text, done) {
     if (!node.isConnected) return;
     caret.insertAdjacentText('beforebegin', chunks.slice(index, index + 2).join(''));
     index += 2;
-    if (index < chunks.length) {
-      setTimeout(step, 14);
-    } else {
+    if (index < chunks.length) setTimeout(step, 14);
+    else {
       caret.remove();
       done?.();
     }
@@ -117,19 +111,23 @@ export function aiCardSkeleton() {
 </section>`;
 }
 
+const MORE_ARROW =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
 export function aiCardContent(answer) {
+  const long = String(answer.summary).length > 240;
   return `<div class="ai__head">
     <span class="ai__badge">${SPARKLE} Metro AI</span>
     <span class="ai__status is-done">ответ по открытым источникам</span>
   </div>
-  <p class="ai__text" id="aiText"></p>
+  <p class="ai__text${long ? ' is-clamped' : ''}" id="aiText"></p>
+  ${
+    long ? `<button class="aiMore" type="button" data-ai-more><span>Читать дальше</span>${MORE_ARROW}</button>` : ''
+  }
   ${
     answer.facts.length
       ? `<ul class="ai__facts">${answer.facts
-          .map(
-            (fact, index) =>
-              `<li style="animation-delay:${220 + index * 90}ms">${esc(fact)}</li>`,
-          )
+          .map((fact, index) => `<li style="animation-delay:${220 + index * 90}ms">${esc(fact)}</li>`)
           .join('')}</ul>`
       : ''
   }
@@ -152,6 +150,16 @@ export function paintAnswer(answer) {
   if (!card) return;
   card.innerHTML = aiCardContent(answer);
   typewrite($('#aiText'), answer.summary);
+  card.querySelector('[data-ai-more]')?.addEventListener('click', (event) => {
+    const button = event.currentTarget;
+    const text = $('#aiText');
+    if (!text) return;
+    const collapsed = text.classList.toggle('is-clamped');
+    button.classList.toggle('is-open', !collapsed);
+    const label = button.querySelector('span');
+    if (label) label.textContent = collapsed ? 'Читать дальше' : 'Свернуть';
+    if (collapsed) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  });
 }
 
 export function removeAiCard() {
