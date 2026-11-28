@@ -534,3 +534,33 @@ html.egg-1998 .suggest__item button:hover {
     grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
   }
 }
+
+/* --- Пространственный 3D-эффект: обои следуют за наклоном --- */
+body.has-3d .bg {
+  animation: none !important;
+  transform: perspective(1000px) rotateX(calc(var(--tilt-y, 0) * -2.2deg))
+    rotateY(calc(var(--tilt-x, 0) * 3deg))
+    translate3d(calc(var(--tilt-x, 0) * -16px), calc(var(--tilt-y, 0) * -10px), 0) scale(1.1);
+  transition: transform 0.16s ease-out, background 0.6s ease, filter 0.4s ease;
+  will-change: transform;
+}
+
+body.has-3d .bg__grid {
+  animation: none;
+  transform: translate3d(calc(var(--tilt-x, 0) * 10px), calc(var(--tilt-y, 0) * 8px), 0);
+  transition: transform 0.2s ease-out;
+}
+
+body.has-3d .bg__glow {
+  animation: none;
+  transform: translateX(-50%) translate3d(calc(var(--tilt-x, 0) * 26px), calc(var(--tilt-y, 0) * 16px), 0);
+  transition: transform 0.2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.has-3d .bg,
+  body.has-3d .bg__grid,
+  body.has-3d .bg__glow {
+    transform: none;
+  }
+}
