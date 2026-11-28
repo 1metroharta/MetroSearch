@@ -50,6 +50,7 @@ const P = [
 
 export const WALLS = [
   { id: 'auto', name: 'По теме', css: '' },
+  { id: 'custom', name: 'Своё фото', css: '' },
   { id: 'tonight', name: 'Ночь', css: 'radial-gradient(960px 540px at 14% -10%, #24365c 0%, transparent 62%), radial-gradient(800px 460px at 94% 4%, #4a2440 0%, transparent 60%), linear-gradient(165deg, #101420, #0a0c12 72%)' },
   { id: 'space', name: 'Космос', css: 'radial-gradient(900px 560px at 50% -10%, #2a2350 0%, transparent 62%), linear-gradient(170deg, #0c0a1a, #05040a)' },
   ...P.map(([id, name, u]) => ({ id: `w-${id}`, name, u })),
@@ -75,22 +76,24 @@ export function currentWall() {
   return store.get('wall', 'auto');
 }
 
-export function applyTheme(id) {
-  const theme = THEMES.some((item) => item.id === id) ? id : 'light';
-  store.set('theme', theme);
-  store.set('themeAuto', false);
+const paintColors = (theme) => {
   el.html.dataset.theme = theme;
   el.html.style.setProperty('--on-accent', ON_ACCENT[theme] || '#ffffff');
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', DARK.includes(theme) ? '#0e1014' : '#f6f4ee');
+};
+
+export function applyTheme(id) {
+  const theme = THEMES.some((item) => item.id === id) ? id : 'light';
+  store.set('theme', theme);
+  store.set('themeAuto', false);
+  paintColors(theme);
   applyWall(currentWall());
 }
 
 export function useSystemTheme() {
   store.set('themeAuto', true);
-  const theme = currentTheme();
-  el.html.dataset.theme = theme;
-  el.html.style.setProperty('--on-accent', ON_ACCENT[theme] || '#ffffff');
+  paintColors(currentTheme());
   applyWall(currentWall());
 }
 
@@ -120,18 +123,12 @@ export function applyWall(id) {
 }
 
 export function initTheme() {
-  const auto = isAutoTheme();
-  const theme = currentTheme();
-  el.html.dataset.theme = theme;
-  el.html.style.setProperty('--on-accent', ON_ACCENT[theme] || '#ffffff');
-  if (!auto) store.set('theme', theme);
+  paintColors(currentTheme());
   applyWall(currentWall());
 
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
     if (!isAutoTheme()) return;
-    const next = currentTheme();
-    el.html.dataset.theme = next;
-    el.html.style.setProperty('--on-accent', ON_ACCENT[next] || '#ffffff');
+    paintColors(currentTheme());
   });
 }
 
@@ -147,12 +144,14 @@ export function paintPanel() {
     (item) => `<button class="themeChip${item.id === theme && !isAutoTheme() ? ' is-on' : ''}" type="button" data-theme-id="${item.id}">${esc(item.name)}</button>`,
   ).join('');
 
-  const walls = WALLS.map((item) => {
-    const img = item.u ? `<img src="${PHOTO(item.u)}" alt="" loading="lazy" decoding="async"><span>${esc(item.name)}</span>`
-      : item.id === 'custom' ? ''
-      : `<span style="position:static;padding:8px;background:none;color:var(--ink);display:grid;place-items:center;height:100%;font-weight:640">${esc(item.name)}</span>`;
-    return `<button class="wallPic${item.id === wall ? ' is-on' : ''}" type="button" data-wall-id="${item.id}">${img}</button>`;
-  }).join('');
+  const walls = WALLS.filter((item) => item.id !== 'custom')
+    .map((item) => {
+      const img = item.u
+        ? `<img src="${PHOTO(item.u)}" alt="" loading="lazy" decoding="async"><span>${esc(item.name)}</span>`
+        : `<span style="position:static;padding:8px;background:none;color:var(--ink);display:grid;place-items:center;height:100%;font-weight:640">${esc(item.name)}</span>`;
+      return `<button class="wallPic${item.id === wall ? ' is-on' : ''}" type="button" data-wall-id="${item.id}">${img}</button>`;
+    })
+    .join('');
 
   panel.innerHTML = `<div class="sheet__card" role="dialog" aria-label="Оформление">
   <button class="sheet__x" type="button" data-close-panel aria-label="Закрыть">✕</button>
@@ -168,7 +167,7 @@ export function paintPanel() {
     <div class="secTitle"><span>Обои · ${P.length + 3}</span><button class="themeChip" type="button" data-wall-random>Случайные</button></div>
     <div class="wallGrid--photo">
       ${walls}
-      <label class="wallPic wallPic--add" for="wallFile">
+      <label class="wallPic wallPic--add${wall === 'custom' ? ' is-on' : ''}" for="wallFile">
         ${custom ? `<img src="${esc(custom)}" alt="">` : ''}
         <svg viewBox="0 0 24 24" aria-hidden="true" style="width:24px;height:24px"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         <span style="position:static;padding:0;background:none;color:var(--muted)">Своё фото</span>
@@ -226,6 +225,7 @@ export function bindPanel(open) {
     if (event.target.closest('[data-wall-daily]')) {
       const next = !store.get('wallDaily', false);
       store.set('wallDaily', next);
+      if (!next) store.set('wall', 'auto');
       applyWall(currentWall());
       paintPanel();
       toast(next ? 'Обои будут меняться каждый день' : 'Смена обоев выключена');
