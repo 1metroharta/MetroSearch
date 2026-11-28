@@ -1,5 +1,16 @@
 /* MetroSearch 3.1 — правки и новые блоки */
 
+/* --- 0. Служебные блоки действительно скрываются --- */
+[hidden] {
+  display: none !important;
+}
+
+/* --- 0. Вкладки не сжимаются и не обрезают подписи --- */
+.tabs__list .tab {
+  flex: 0 0 auto;
+  overflow: visible;
+}
+
 /* --- 1. Подсказки и история всегда поверх вкладок --- */
 body[data-view="results"] .hero {
   z-index: 45;
@@ -32,6 +43,10 @@ body[data-view="home"] .dashHint {
 }
 
 /* --- 3. Плашка «поисковик по умолчанию» --- */
+body.has-sebar .topLeft {
+  top: calc(10px + var(--sebar-h, 0px));
+}
+
 .seBar {
   position: relative;
   z-index: 70;
@@ -110,10 +125,65 @@ body[data-view="home"] .dashHint {
   transform: rotate(90deg);
 }
 
+@media (max-width: 700px) {
+  .seBar {
+    gap: 8px;
+    padding: 7px 8px 7px 11px;
+  }
+
+  .seBar__text b {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 0.84rem;
+    line-height: 1.25;
+  }
+
+  .seBar__text small {
+    display: none;
+  }
+
+  .seBar__go {
+    padding: 7px 11px;
+    font-size: 0.79rem;
+  }
+
+  .seBar__x {
+    width: 24px;
+    height: 24px;
+    font-size: 0.85rem;
+  }
+}
+
 @keyframes seDrop {
   from {
     opacity: 0;
     transform: translateY(-14px);
+  }
+}
+
+@media (max-width: 520px) {
+  .install {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    padding: 12px;
+  }
+
+  .install__text {
+    flex: 1 1 0;
+    padding-right: 24px;
+  }
+
+  .install__go {
+    flex: 1 1 100%;
+    padding: 10px 14px;
+  }
+
+  .install__x {
+    position: absolute;
+    top: 8px;
+    right: 8px;
   }
 }
 

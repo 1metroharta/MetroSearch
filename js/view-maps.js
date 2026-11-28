@@ -41,7 +41,16 @@ export async function renderMaps(token) {
   if (token !== state.token) return;
   setLoading(false);
 
-  const items = (places?.items || []).filter((place) => place.lat && place.lon);
+  const seen = new Set();
+  const items = (places?.items || [])
+    .filter((place) => place.lat && place.lon)
+    .filter((place) => {
+      const key = `${place.name}|${place.address}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, 6);
   if (!items.length) return;
 
   el.view.innerHTML = `<div class="wrap wrap--wide">

@@ -115,9 +115,19 @@ export function initSearchBar() {
     '<button class="seBar__go" type="button" data-se-go>Как?</button>' +
     '<button class="seBar__x" type="button" data-se-x aria-label="Скрыть">✕</button>';
   document.body.prepend(bar);
+  document.body.classList.add('has-sebar');
+  const sync = () =>
+    document.documentElement.style.setProperty('--sebar-h', `${bar.offsetHeight}px`);
+  sync();
+  window.addEventListener('resize', sync);
+  window.addEventListener('orientationchange', sync);
   bar.addEventListener('click', (event) => {
     if (event.target.closest('[data-se-x]')) {
       store.set(DISMISS_KEY, true);
+      document.body.classList.remove('has-sebar');
+      document.documentElement.style.removeProperty('--sebar-h');
+      window.removeEventListener('resize', sync);
+      window.removeEventListener('orientationchange', sync);
       bar.style.transition = 'opacity .25s ease, transform .25s ease';
       bar.style.opacity = '0';
       bar.style.transform = 'translateY(-100%)';
