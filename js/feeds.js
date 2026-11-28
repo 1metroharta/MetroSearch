@@ -1,6 +1,7 @@
-/* Погода (Open-Meteo) и новости (RSS через прокси) */
+/* Погода (Open-Meteo) и новости (RSS через несколько способов) */
 
 import { PROXY, cached, detectLang, fetchJson, fetchText, timeAgo } from './util.js';
+import { store } from './state.js';
 
 export const WX_CODES = {
   0: ['☀️', 'ясно'], 1: ['🌤️', 'малооблачно'], 2: ['⛅', 'переменно'], 3: ['☁️', 'облачно'],
@@ -14,44 +15,49 @@ export const WX_CODES = {
 
 export const wxOf = (code) => WX_CODES[code] || ['🌡️', 'погода'];
 
+const HOME = { lat: 55.7558, lon: 37.6173, city: 'Москва' };
+
 function coords() {
   return new Promise((resolve) => {
-    const fallback = () => resolve({ lat: 55.7558, lon: 37.6173, city: 'Москва' });
-    if (!navigator.geolocation) {
-      fallback();
+    const saved = store.get('spot', null);
+    if (saved && saved.at && Date.now() - saved.at < 86400000) {
+      resolve(saved);
       return;
     }
     let settled = false;
     const done = (value) => {
-      if (!settled) {
-        settled = true;
-        resolve(value);
-      }
+      if (settled) return;
+      settled = true;
+      store.set('spot', { ...value, at: Date.now() });
+      resolve(value);
     };
+    if (!navigator.geolocation) {
+      done(HOME);
+      return;
+    }
     navigator.geolocation.getCurrentPosition(
       (pos) => done({ lat: pos.coords.latitude, lon: pos.coords.longitude, city: '' }),
-      () => done({ lat: 55.7558, lon: 37.6173, city: 'Москва' }),
-      { timeout: 6000, maximumAge: 900000 },
+      () => done(HOME),
+      { timeout: 2600, maximumAge: 86400000 },
     );
-    setTimeout(() => done({ lat: 55.7558, lon: 37.6173, city: 'Москва' }), 6500);
+    setTimeout(() => done(HOME), 2800);
   });
 }
 
 async function placeName(lat, lon) {
-  const search = new URLSearchParams({
-    lat: String(lat),
-    lon: String(lon),
-    format: 'jsonv2',
-    zoom: '10',
-    'accept-language': 'ru',
-  });
-  const data = await fetchJson(`https://nominatim.openstreetmap.org/reverse?${search}`, { timeoutMs: 6000 });
-  const address = data?.address || {};
-  return address.city || address.town || address.village || address.state || data?.name || '';
+  try {
+    const data = await fetchJson(
+      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=ru`,
+      { timeoutMs: 3500 },
+    );
+    return data?.city || data?.locality || data?.principalSubdivision || '';
+  } catch {
+    return '';
+  }
 }
 
 export async function weather() {
-  return cached('weather:v1', async () => {
+  return cached('weather:v2', async () => {
     const spot = await coords();
     const params = new URLSearchParams({
       latitude: spot.lat.toFixed(3),
@@ -61,8 +67,8 @@ export async function weather() {
       timezone: 'auto',
       forecast_days: '4',
     });
-    const data = await fetchJson(`https://api.open-meteo.com/v1/forecast?${params}`, { timeoutMs: 7000 });
-    const city = spot.city || (await placeName(spot.lat, spot.lon).catch(() => '')) || 'Ваш город';
+    const data = await fetchJson(`https://api.open-meteo.com/v1/forecast?${params}`, { timeoutMs: 6000 });
+    const city = spot.city || (await placeName(spot.lat, spot.lon)) || 'Ваш город';
     const daily = data?.daily || {};
     return {
       city,
@@ -89,30 +95,125 @@ function rssUrl(query, lang) {
   return `${base}?${params.toString()}`;
 }
 
-function parseRss(xml, limit) {
-  const nodes = [...xml.querySelectorAll('item')];
-  return nodes.slice(0, limit).map((item) => {
-    const title = item.querySelector('title')?.textContent || '';
-    const link = item.querySelector('link')?.textContent || '';
-    const date = item.querySelector('pubDate')?.textContent || '';
-    const source = item.querySelector('source')?.textContent || '';
+const decode = (text) =>
+  String(text)
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const cleanTitle = (text) => decode(text).replace(/\s+-\s+[^-]{2,40}$/, '').trim();
+
+function rowsFromJson(text, limit) {
+  const data = JSON.parse(text);
+  const items = data.items || data.articles || [];
+  return items
+    .slice(0, limit)
+    .map((row) => ({
+      title: cleanTitle(row.title || ''),
+      url: row.link || row.url || '',
+      source: decode(row.author || row.source || ''),
+      date: row.pubDate || row.published || '',
+      ago: row.pubDate ? timeAgo(row.pubDate) : '',
+    }))
+    .filter((row) => row.title && /^https?:/.test(row.url));
+}
+
+function rowsFromXml(text, limit) {
+  const doc = new DOMParser().parseFromString(text, 'text/xml');
+  const nodes = [...doc.querySelectorAll('item, entry')];
+  const rows = nodes.slice(0, limit).map((item) => {
+    const link = item.querySelector('link')?.getAttribute('href') || item.querySelector('link')?.textContent || '';
+    const date = item.querySelector('pubDate')?.textContent || item.querySelector('updated')?.textContent || '';
     return {
-      title: title.replace(/\s+-\s+[^-]+$/, '').trim(),
+      title: cleanTitle(item.querySelector('title')?.textContent || ''),
       url: link.trim(),
-      source: source.trim() || 'новости',
+      source: decode(item.querySelector('source')?.textContent || ''),
       date,
       ago: date ? timeAgo(date) : '',
     };
   });
+  return rows.filter((row) => row.title && row.url);
+}
+
+function rowsFromRegex(text, limit) {
+  const blocks = [...String(text).matchAll(/<item[\s>][\s\S]*?<\/item>/gi)].map((match) => match[0]);
+  return blocks
+    .slice(0, limit)
+    .map((block) => {
+      const pick = (tag) => {
+        const found = block.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`, 'i'));
+        return found ? found[1] : '';
+      };
+      const date = decode(pick('pubDate'));
+      return {
+        title: cleanTitle(pick('title')),
+        url: decode(pick('link')),
+        source: decode(pick('source')),
+        date,
+        ago: date ? timeAgo(date) : '',
+      };
+    })
+    .filter((row) => row.title && /^https?:/.test(row.url));
+}
+
+function parseNews(text, limit) {
+  const body = String(text || '').trim();
+  if (!body || body.length < 40) return [];
+  if (body.startsWith('{') || body.startsWith('[')) {
+    try {
+      return rowsFromJson(body, limit);
+    } catch {
+      return [];
+    }
+  }
+  try {
+    const rows = rowsFromXml(body, limit);
+    if (rows.length) return rows;
+  } catch {
+    /* дальше регулярка */
+  }
+  try {
+    return rowsFromRegex(body, limit);
+  } catch {
+    return [];
+  }
+}
+
+const WAYS = [
+  (url) => `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(url)}&count=30`,
+  (url) => PROXY + encodeURIComponent(url),
+  (url) => `https://api.codetabs.com/v1/proxy/?quest=${encodeURIComponent(url)}`,
+  (url) => `https://r.jina.ai/${url}`,
+];
+
+async function grab(url, limit) {
+  for (const make of WAYS) {
+    try {
+      const text = await fetchText(make(url), { timeoutMs: 6500 });
+      const rows = parseNews(text, limit);
+      if (rows.length) return rows;
+    } catch {
+      /* пробуем следующий способ */
+    }
+  }
+  return [];
 }
 
 export async function newsFeed(query, lang = 'ru', limit = 8) {
-  const key = `news:${lang}:${query || 'top'}:${limit}`;
+  const key = `news2:${lang}:${query || 'top'}:${limit}`;
   return cached(key, async () => {
-    const xml = await fetchText(PROXY + encodeURIComponent(rssUrl(query, lang)), { timeoutMs: 9000 });
-    const doc = new DOMParser().parseFromString(xml, 'text/xml');
-    const items = parseRss(doc, limit);
-    if (!items.length) throw new Error('пусто');
+    let items = await grab(rssUrl(query, lang), limit);
+    if (!items.length) {
+      items = await grab(`https://lenta.ru/rss/${query ? `search?query=${encodeURIComponent(query)}` : 'news'}`, limit);
+    }
+    if (!items.length) throw new Error('новости недоступны');
     return { items };
   });
 }
