@@ -3,7 +3,7 @@
 export const CHAT_URL = 'https://1metroharta.github.io/metrochat/';
 export const WIKI_LIMIT = 10;
 export const IMAGE_PAGE = 24;
-export const TABS = ['web', 'images', 'video', 'news', 'maps', 'wiki'];
+export const TABS = ['web', 'images', 'video', 'news', 'maps'];
 
 export const $ = (selector, root = document) => root.querySelector(selector);
 
@@ -59,10 +59,25 @@ export const store = {
     }
   },
   set(key, value) {
+    const full = `ms:${key}`;
+    const raw = JSON.stringify(value);
     try {
-      localStorage.setItem(`ms:${key}`, JSON.stringify(value));
+      localStorage.setItem(full, raw);
+      return true;
     } catch {
-      /* приватный режим */
+      // Кэш выдачи занимает больше всего места — освобождаем его и пробуем снова,
+      // иначе выбор обоев/темы молча терялся при перезагрузке.
+      try {
+        const big = Object.keys(localStorage)
+          .filter((item) => item.startsWith('ms:cache:'))
+          .map((item) => [item, localStorage.getItem(item)?.length || 0])
+          .sort((a, b) => b[1] - a[1]);
+        for (const [item] of big.slice(0, 6)) localStorage.removeItem(item);
+        localStorage.setItem(full, raw);
+        return true;
+      } catch {
+        return false;
+      }
     }
   },
 };

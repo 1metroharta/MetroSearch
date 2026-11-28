@@ -2,7 +2,7 @@
   "name": "metrosearch",
   "version": "2.0.0",
   "private": true,
-  "description": "MetroSearch — поисковик: веб, фото, карты, Википедия и Metro AI",
+  "description": "MetroSearch — поисковик: веб, фото, видео, новости, карты и Metro AI",
   "type": "module",
   "scripts": {
     "start": "node server.js",

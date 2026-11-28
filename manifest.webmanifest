@@ -1,7 +1,7 @@
 {
   "name": "MetroSearch — поиск по маршрутам интернета",
   "short_name": "MetroSearch",
-  "description": "Веб, фото, видео, новости, карты, Википедия и ответ Metro AI",
+  "description": "Веб, фото, видео, новости, карты и ответ Metro AI",
   "lang": "ru",
   "dir": "ltr",
   "start_url": "./",

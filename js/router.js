@@ -3,10 +3,9 @@
 import { destroyMap, el, reduceMotion, state, TABS, urlFor } from './state.js';
 import { renderWeb } from './view-web.js';
 import { renderImages } from './view-images.js';
-import { renderVideo } from './view-video.js';
+import { closeVideoModal, renderVideo } from './view-video.js';
 import { renderNews } from './view-news.js';
 import { renderMaps } from './view-maps.js';
-import { renderWiki } from './view-wiki.js';
 
 let beforeRender = () => {};
 
@@ -48,6 +47,7 @@ export function render({ scrollTop = false } = {}) {
   const token = state.token;
 
   destroyMap();
+  closeVideoModal();
   el.input.value = state.q;
   el.clear.hidden = !state.q;
   beforeRender();
@@ -77,6 +77,5 @@ export function render({ scrollTop = false } = {}) {
   else if (state.tab === 'video') renderVideo(token);
   else if (state.tab === 'news') renderNews(token);
   else if (state.tab === 'maps') renderMaps(token);
-  else if (state.tab === 'wiki') renderWiki(token);
   else renderWeb(token);
 }

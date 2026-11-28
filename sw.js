@@ -1,6 +1,6 @@
 /* MetroSearch 3.1 — офлайн-оболочка */
 
-const CACHE = 'metrosearch-v3-6';
+const CACHE = 'metrosearch-v3-7';
 const SHELL = [
   './',
   './index.html',
@@ -71,6 +71,22 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== location.origin) return;
+
+  // Страницы — сначала из сети: после обновления сайта правки видны сразу.
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request).then((hit) => hit || caches.match('./index.html'))),
+    );
+    return;
+  }
 
   event.respondWith(
     caches.match(request).then((cached) => {
