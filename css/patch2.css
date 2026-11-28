@@ -302,6 +302,20 @@ body.has-photo-wall .bg {
   animation: kenburns 34s ease-in-out infinite alternate;
 }
 
+/* --- Результаты поиска читаются на фото-обоях --- */
+body.has-photo-wall .item {
+  margin-bottom: 8px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--line-2) 70%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+  box-shadow: var(--shadow-sm);
+}
+
+body.has-photo-wall .item::after {
+  display: none;
+}
+
 /* --- Погода в линии маршрута --- */
 .wx {
   flex-wrap: wrap;

@@ -1,6 +1,6 @@
 /* MetroSearch 3.1 — офлайн-оболочка */
 
-const CACHE = 'metrosearch-v3-2';
+const CACHE = 'metrosearch-v3-3';
 const SHELL = [
   './',
   './index.html',

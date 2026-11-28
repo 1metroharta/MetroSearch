@@ -30,10 +30,15 @@ body[data-view="results"] .hero {
   transition: background 0.45s ease;
 }
 
-body[data-view="home"] .hero__tagline,
-body[data-view="home"] .dashHint {
+body[data-view="home"] .hero__tagline {
   color: var(--wall-text);
   text-shadow: 0 1px 14px rgba(0, 0, 0, 0.18);
+}
+
+/* «Линия маршрута» на главном экране — тёмный текст, а не белый */
+body[data-view="home"] .dashHint {
+  color: var(--ink, #111318);
+  text-shadow: none;
 }
 
 .btn--primary,
