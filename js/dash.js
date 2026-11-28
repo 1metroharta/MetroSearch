@@ -45,8 +45,8 @@ function weatherBody(data) {
     .join('');
   return `<div class="wx">
     <span class="wx__icon">${emoji}</span>
-    <div><div class="wx__temp">${data.temp}°</div><div class="wx__place">${esc(data.city)} · ${esc(word)}</div></div>
-    <div style="margin-left:auto;text-align:right;color:var(--faint);font-size:.78rem">ветер ${data.wind} м/с<br>влажность ${data.humidity}%</div>
+    <div class="wx__main"><div class="wx__temp">${data.temp}°</div><div class="wx__place">${esc(data.city)} · ${esc(word)}</div></div>
+    <div class="wx__wind"><span>ветер ${data.wind} м/с</span><span>влажность ${data.humidity}%</span></div>
   </div>
   <div class="wx__days">${days}</div>`;
 }
