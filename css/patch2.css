@@ -273,7 +273,6 @@
 
 .btn,
 .iconBtn,
-.tab,
 .newsItem,
 .toggle {
   position: relative;
@@ -301,6 +300,38 @@ body.has-photo-wall .bg {
   background-size: cover;
   background-position: center;
   animation: kenburns 34s ease-in-out infinite alternate;
+}
+
+/* --- Погода в линии маршрута --- */
+.wx {
+  flex-wrap: wrap;
+}
+
+.wx__main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.wx__wind {
+  margin-left: auto;
+  text-align: right;
+  color: var(--faint);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+@media (max-width: 520px) {
+  .wx {
+    gap: 10px;
+  }
+
+  .wx__wind {
+    display: flex;
+    gap: 14px;
+    width: 100%;
+    margin-left: 0;
+    text-align: left;
+  }
 }
 
 /* --- Пасхалки --- */
