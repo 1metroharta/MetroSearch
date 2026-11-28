@@ -1,10 +1,27 @@
-/* Вкладка «Веб»: ответ Metro AI и список результатов */
+/* Вкладка «Веб»: ответ Metro AI и список результатов — сначала 6, затем ещё 6 */
 
 import { $, el, setLoading, state, urlFor } from './state.js';
 import { suggest, webSearch, wikiTop } from './sources.js';
 import { detectLang, esc, tokensOf } from './util.js';
 import { aiCardSkeleton, buildAnswer, paintAnswer, removeAiCard } from './ai.js';
 import { emptyState, resultItem, skeletonList } from './view-common.js';
+
+const FIRST_BATCH = 6;
+const FULL_BATCH = 12;
+
+function seconds(started) {
+  return ((performance.now() - started) / 1000).toFixed(2).replace('.', ',');
+}
+
+function metaHtml(count, elapsed, fromCache) {
+  return `<b>${count} результатов</b><span class="meta__dot">·</span>${elapsed} с${
+    fromCache ? '<span class="meta__dot">·</span>из кэша' : ''
+  }`;
+}
+
+function listHtml(items, tokens) {
+  return items.map((item, index) => resultItem(item, index, tokens)).join('');
+}
 
 export async function renderWeb(token) {
   const { q } = state;
@@ -38,18 +55,39 @@ export async function renderWeb(token) {
   }
   if (token !== state.token) return;
 
-  const elapsed = ((performance.now() - started) / 1000).toFixed(2).replace('.', ',');
-  const results = data.results.slice(0, 14);
+  const results = (data.results || []).slice(0, data.fromCache ? FULL_BATCH : FIRST_BATCH);
+  if (!results.length) {
+    renderWebFallback(token, q, started, wikiPromise);
+    return;
+  }
+
+  const elapsed = seconds(started);
+  let shown = results.length;
   setLoading(false);
 
   el.view.innerHTML = `<div class="wrap">
   ${aiCardSkeleton()}
-  <p class="meta"><b>${results.length} результатов</b><span class="meta__dot">·</span>${elapsed} с${
-    data.fromCache ? '<span class="meta__dot">·</span>из кэша' : ''
-  }</p>
-  <ol class="list">${results.map((item, index) => resultItem(item, index, tokens)).join('')}</ol>
+  <p class="meta" id="webMeta">${metaHtml(shown, elapsed, data.fromCache)}</p>
+  <ol class="list" id="webList">${listHtml(results, tokens)}</ol>
   <div class="related" id="related" hidden></div>
 </div>`;
+
+  // Ещё 6 результатов: источники догружаются в фоне и список просто дополняется.
+  if (data.more) {
+    data.more
+      .then((all) => {
+        if (token !== state.token) return;
+        const rows = (all || []).slice(0, FULL_BATCH);
+        if (rows.length <= shown) return;
+        shown = rows.length;
+        const list = $('#webList');
+        if (list) list.innerHTML = listHtml(rows, tokens);
+        const meta = $('#webMeta');
+        if (meta) meta.innerHTML = metaHtml(shown, elapsed, false);
+        el.footMeta.textContent = `язык запроса: ${lang} · ${shown} станций`;
+      })
+      .catch(() => {});
+  }
 
   const [wiki, related] = await Promise.all([wikiPromise, relatedPromise]);
   if (token !== state.token) return;
@@ -70,23 +108,23 @@ export async function renderWeb(token) {
     .map((title) => `<a href="${urlFor({ q: title, tab: 'web' })}" data-query="${esc(title)}">${esc(title)}</a>`)
     .join('')}</div>`;
   }
-  el.footMeta.textContent = `язык запроса: ${lang} · ${results.length} станций`;
+  el.footMeta.textContent = `язык запроса: ${lang} · ${shown} станций`;
 }
 
 async function renderWebFallback(token, q, started, wikiPromise) {
   await wikiPromise.catch(() => null);
   if (token !== state.token) return;
   setLoading(false);
-  const elapsed = ((performance.now() - started) / 1000).toFixed(2).replace('.', ',');
+  const elapsed = seconds(started);
   el.view.innerHTML = `<div class="wrap">
   <p class="meta"><b>веб-выдача не отвечает</b><span class="meta__dot">·</span>${elapsed} с</p>
   ${emptyState({
     title: `По запросу «${q}» веб-станция не ответила`,
     text: 'Источник открытой выдачи временно недоступен. Загляните в «Википедию», «Новости» или повторите попытку через пару секунд.',
     actions: `<a class="btn btn--primary" href="${urlFor({ q, tab: 'web' })}" data-retry>Повторить</a>
-      <a class="btn" href="${urlFor({ q, tab: 'wiki' })}">Википедия</a>
-      <a class="btn" href="${urlFor({ q, tab: 'news' })}">Новости</a>
-      <a class="btn" href="${urlFor({ q, tab: 'video' })}">Видео</a>`,
+      <a class="btn" href="${urlFor({ q, tab: 'wiki' })}>Википедия</a>
+      <a class="btn" href="${urlFor({ q, tab: 'news' })}>Новости</a>
+      <a class="btn" href="${urlFor({ q, tab: 'video' })}>Видео</a>`,
   })}
 </div>`;
 }

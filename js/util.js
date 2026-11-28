@@ -167,6 +167,14 @@ function writeCache(key, value) {
   }
 }
 
+export function cacheGet(key) {
+  return readCache(key);
+}
+
+export function cacheSet(key, value) {
+  if (value !== null && value !== undefined) writeCache(key, value);
+}
+
 export async function cached(key, producer) {
   const hit = readCache(key);
   if (hit !== null && hit !== undefined) {

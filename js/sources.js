@@ -1,6 +1,6 @@
 /* Веб-выдача (открытый индекс), Википедия, подсказки */
 
-import { PROXY, REGION, cached, fetchJson, fetchText, hostOf } from './util.js';
+import { PROXY, REGION, cacheGet, cacheSet, cached, fetchJson, fetchText, hostOf } from './util.js';
 import { WIKI_LIMIT } from './state.js';
 
 // Reader-прокси r.jina.ai отдаёт браузеру CORS и умеет открывать страницы
@@ -49,9 +49,9 @@ async function newsRows(query, lang) {
   const feed = `https://news.google.com/rss/search?${params.toString()}`;
   const text = await fetchText(
     `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(feed)}&count=20`,
-    { timeoutMs: 4500 },
+    { timeoutMs: 2500 },
   );
-  return rowsFromFeed(text).slice(0, 8);
+  return rowsFromFeed(text).slice(0, 6);
 }
 
 async function wikiFallback(query, lang) {
@@ -59,7 +59,7 @@ async function wikiFallback(query, lang) {
     action: 'query',
     list: 'search',
     srsearch: query,
-    srlimit: '12',
+    srlimit: '8',
     srprop: 'snippet',
     utf8: '1',
   });
@@ -183,55 +183,158 @@ function uniqueRows(rows) {
 async function serpRows(query, lang) {
   const clean = String(query).replace(/\s+/g, ' ').trim();
   const target = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(clean)}&kl=${regionOf(lang)}`;
-  const text = await fetchText(READER + target, { timeoutMs: 8000 });
-  return uniqueRows(markdownRows(text)).slice(0, 22);
+  const text = await fetchText(READER + target, { timeoutMs: 5000 });
+  return uniqueRows(markdownRows(text)).slice(0, 16);
 }
 
 // Запасной путь: тот же DuckDuckGo через CORS-прокси, когда reader молчит.
 async function proxySerpRows(query, lang) {
   const target = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}&kl=${regionOf(lang)}`;
-  const text = await fetchText(`${PROXY}${encodeURIComponent(target)}`, { timeoutMs: 4500 });
-  return parseHtml(text).slice(0, 24);
+  const text = await fetchText(`${PROXY}${encodeURIComponent(target)}`, { timeoutMs: 5000 });
+  return parseHtml(text).slice(0, 16);
 }
 
-export async function webSearch(query, lang) {
-  const key = `web4:${lang}:${query.toLowerCase()}`;
-  return cached(key, async () => {
-    const serpPromise = serpRows(query, lang).catch(() => []);
-    const proxyPromise = proxySerpRows(query, lang).catch(() => []);
-    const newsPromise = newsRows(query, lang).catch(() => []);
-    const wikiPromise = wikiFallback(query, lang).catch(() => []);
+const WEB_LIMIT = 12;
+const FIRST_BATCH = 6;
+// Первый экран отдаём не позже этого момента, даже если индекс ещё думает.
+const FIRST_MS = 900;
+// Сколько после первого экрана ждём остальные источники для второй порции.
+const MORE_MS = 2500;
+// Фора reader-прокси перед запасным CORS-путём: прокси медленный и не должен тормозить.
+const PROXY_GRACE = 1400;
+// Страховка: пустую выдачу не держим дольше этого.
+const HARD_MS = 9000;
 
-    // Свежие ссылки — бонус: не ждём их дольше 1,8 с.
-    const [serp, proxySerp, fresh, articles] = await Promise.all([
-      serpPromise,
-      proxyPromise,
-      Promise.race([newsPromise, new Promise((resolve) => setTimeout(() => resolve([]), 1800))]),
-      wikiPromise,
-    ]);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// Первый экран — максимум 6 ссылок, остальные отдаются сразу, как только подоспеют:
+// не ждём самый медленный источник (раньше отсюда и брались 4,5 с).
+export function webSearch(query, lang) {
+  const clean = String(query).replace(/\s+/g, ' ').trim();
+  const key = `web5:${lang}:${clean.toLowerCase()}`;
+  const hit = cacheGet(key);
+  if (Array.isArray(hit) && hit.length) {
+    return Promise.resolve({ results: hit.slice(0, WEB_LIMIT), more: null, fromCache: true });
+  }
+
+  const parts = { serp: [], proxy: [], news: [], wiki: [] };
+  const settled = new Set();
+  const startedAt = Date.now();
+  let painted = false;
+  let ping = null;
+  let resolveFirst;
+
+  const first = new Promise((resolve) => {
+    resolveFirst = resolve;
+  });
+
+  const ordered = () => {
     const rows = [];
     const seen = new Set();
-    const add = (row) => {
-      if (!row) return;
-      const key = row.url.replace(/#.*$/, '').replace(/\/$/, '');
-      if (!row.title || !key || seen.has(key)) return;
-      seen.add(key);
-      rows.push(row);
+    const push = (list) => {
+      for (const row of list) {
+        if (!row || !row.title) continue;
+        const id = row.url.replace(/#.*$/, '').replace(/\/$/, '');
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        rows.push(row);
+      }
     };
+    // Настоящий веб-индекс впереди, новости и Википедия только добивают список.
+    push(parts.serp);
+    push(parts.proxy);
+    push(parts.news);
+    push(parts.wiki);
+    return rows;
+  };
 
-    // Сначала настоящая веб-выдача, затем новости и Википедия как дополнение.
-    const web = [...serp, ...proxySerp];
-    web.slice(0, 10).forEach(add);
-    fresh.slice(0, 2).forEach(add);
-    web.slice(10).forEach(add);
-    fresh.slice(2).forEach(add);
-    // Википедия только добивает список: без неё страница не должна остаться пустой.
-    articles.slice(0, web.length ? 6 : 12).forEach(add);
+  const notify = () => {
+    const resume = ping;
+    ping = null;
+    if (resume) resume();
+  };
 
-    if (!rows.length) throw new Error('пустая выдача');
-    return { results: rows.slice(0, 20) };
-  });
+  const put = (name, list) => {
+    parts[name] = list;
+    settled.add(name);
+    if (!painted) {
+      const rows = ordered();
+      const webReady = parts.serp.length > 0 || parts.proxy.length > 0;
+      const late = Date.now() - startedAt >= FIRST_MS;
+      // Показываем раньше срока, только если веб-индекс уже дал полную порцию.
+      if ((webReady && rows.length >= FIRST_BATCH) || (late && rows.length)) {
+        painted = true;
+        resolveFirst(rows.slice(0, FIRST_BATCH));
+      }
+    }
+    notify();
+  };
+
+  let proxyStarted = false;
+  const startProxy = () => {
+    if (proxyStarted) return;
+    proxyStarted = true;
+    proxySerpRows(clean, lang).then(
+      (rows) => put('proxy', rows),
+      () => put('proxy', []),
+    );
+  };
+
+  serpRows(clean, lang).then(
+    (rows) => put('serp', rows),
+    () => {
+      put('serp', []);
+      startProxy();
+    },
+  );
+  wikiFallback(clean, lang).then(
+    (rows) => put('wiki', rows),
+    () => put('wiki', []),
+  );
+  newsRows(clean, lang).then(
+    (rows) => put('news', rows),
+    () => put('news', []),
+  );
+
+  setTimeout(() => {
+    if (parts.serp.length) {
+      // Reader ответил — запасной путь не нужен.
+      settled.add('proxy');
+      notify();
+      return;
+    }
+    startProxy();
+  }, PROXY_GRACE);
+
+  setTimeout(() => {
+    if (painted || !ordered().length) return;
+    painted = true;
+    resolveFirst(ordered().slice(0, FIRST_BATCH));
+  }, FIRST_MS);
+
+  setTimeout(() => {
+    if (painted) return;
+    painted = true;
+    resolveFirst([]);
+  }, HARD_MS);
+
+  // Вторая порция: ждём остальные источники, но не дольше MORE_MS после первого экрана.
+  const more = (async () => {
+    const stop = Date.now() + MORE_MS;
+    while (settled.size < 4 && Date.now() < stop) {
+      await Promise.race([
+        new Promise((resolve) => {
+          ping = resolve;
+        }),
+        sleep(Math.max(20, stop - Date.now())),
+      ]);
+    }
+    const rows = ordered().slice(0, WEB_LIMIT);
+    if (rows.length) cacheSet(key, rows);
+    return rows;
+  })();
+
+  return first.then((rows) => ({ results: rows, more }));
 }
 
 export function wikiApi(lang, params) {
