@@ -69,7 +69,8 @@ function schedulePrefetch(term) {
   prefetchTimer = setTimeout(() => {
     if (el.input.value.trim() !== term) return;
     const now = Date.now();
-    if (now - prefetchAt < 2500) return;
+    // Реже, чтобы не выбирать лимит reader-прокси до самого поиска.
+    if (now - prefetchAt < 7000) return;
     prefetchAt = now;
     const lang = detectLang(term);
     webSearch(term, lang).catch(() => {});

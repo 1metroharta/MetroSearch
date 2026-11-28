@@ -1,9 +1,16 @@
 /* Веб-выдача (открытый индекс), Википедия, подсказки */
 
-import { cached, fetchJson, fetchText, hostOf } from './util.js';
+import { PROXY, REGION, cached, fetchJson, fetchText, hostOf } from './util.js';
 import { WIKI_LIMIT } from './state.js';
 
+// Reader-прокси r.jina.ai отдаёт браузеру CORS и умеет открывать страницы
+// поисковиков, которые сами CORS не разрешают.
 const READER = 'https://r.jina.ai/';
+const SEARCH_HOST = /(^|\.)(duckduckgo\.com|jina\.ai)$/i;
+
+function regionOf(lang) {
+  return REGION[lang] || 'us-en';
+}
 
 function plain(text) {
   return String(text ?? '')
@@ -107,58 +114,122 @@ function parseHtml(source) {
   return out;
 }
 
-function parseMarkdown(source) {
+// Читаем страницу выдачи DuckDuckGo так, как её видит reader-прокси:
+// заголовок результата — `## [Название](ссылка)`, ниже строка с адресом
+// и строка с описанием.
+function markdownRows(source) {
   const out = [];
   const seen = new Set();
-  const lines = String(source).split('\n');
-  for (let i = 0; i < lines.length; i += 1) {
-    const match = lines[i].match(/^#{1,3}\s*\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/);
-    if (!match) continue;
-    const url = match[2];
+  const lines = String(source || '').replace(/\r/g, '').split('\n');
+  let current = null;
+
+  const push = () => {
+    if (!current) return;
+    const { href, title, snippet } = current;
+    current = null;
+    if (!title) return;
+    const url = realHref(href);
+    if (!url) return;
+    const host = hostOf(url);
+    if (!host || SEARCH_HOST.test(host)) return;
     const key = url.replace(/#.*$/, '').replace(/\/$/, '');
-    if (seen.has(key)) continue;
+    if (seen.has(key)) return;
     seen.add(key);
-    let snippet = '';
-    for (let j = i + 1; j < Math.min(i + 6, lines.length); j += 1) {
-      const line = lines[j].trim();
-      if (!line || line.startsWith('#') || /^!?\[/.test(line)) continue;
-      snippet = line.replace(/[*_`]/g, '');
-      break;
+    out.push({ url, host, title, snippet: snippet.slice(0, 300), display: '' });
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const head = line.match(/^#{1,3}\s+\[([^\]]+)\]\((\S+)\)\s*$/);
+    if (head) {
+      push();
+      current = { href: head[2], title: plain(head[1]).replace(/^\[|\]$/g, '').trim(), snippet: '' };
+      continue;
     }
-    out.push({ url, host: hostOf(url), title: match[1].trim(), snippet, display: '' });
+    if (!current || /^!\[/.test(line)) continue;
+    const links = [...line.matchAll(/\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g)];
+    if (!links.length) continue;
+    const last = links[links.length - 1];
+    if (/^\[!\[/.test(line)) {
+      // строка с иконкой и адресом: второй текст ссылки — сам адрес
+      if (!current.display) current.display = last[1].trim();
+      continue;
+    }
+    if (!current.snippet) {
+      current.snippet = plain(last[1])
+        .replace(/\*\*|__|`/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+  }
+  push();
+  return out;
+}
+
+function uniqueRows(rows) {
+  const out = [];
+  const seen = new Set();
+  for (const row of rows) {
+    const key = row.url.replace(/#.*$/, '').replace(/\/$/, '');
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(row);
   }
   return out;
 }
 
+// Живая веб-выдача по всему интернету: DuckDuckGo открывается через reader-прокси.
+async function serpRows(query, lang) {
+  const clean = String(query).replace(/\s+/g, ' ').trim();
+  const target = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(clean)}&kl=${regionOf(lang)}`;
+  const text = await fetchText(READER + target, { timeoutMs: 8000 });
+  return uniqueRows(markdownRows(text)).slice(0, 22);
+}
+
+// Запасной путь: тот же DuckDuckGo через CORS-прокси, когда reader молчит.
+async function proxySerpRows(query, lang) {
+  const target = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}&kl=${regionOf(lang)}`;
+  const text = await fetchText(`${PROXY}${encodeURIComponent(target)}`, { timeoutMs: 4500 });
+  return parseHtml(text).slice(0, 24);
+}
+
 export async function webSearch(query, lang) {
-  const key = `web3:${lang}:${query.toLowerCase()}`;
+  const key = `web4:${lang}:${query.toLowerCase()}`;
   return cached(key, async () => {
+    const serpPromise = serpRows(query, lang).catch(() => []);
+    const proxyPromise = proxySerpRows(query, lang).catch(() => []);
     const newsPromise = newsRows(query, lang).catch(() => []);
     const wikiPromise = wikiFallback(query, lang).catch(() => []);
 
     // Свежие ссылки — бонус: не ждём их дольше 1,8 с.
-    const fresh = await Promise.race([
-      newsPromise,
-      new Promise((resolve) => setTimeout(() => resolve([]), 1800)),
+    const [serp, proxySerp, fresh, articles] = await Promise.all([
+      serpPromise,
+      proxyPromise,
+      Promise.race([newsPromise, new Promise((resolve) => setTimeout(() => resolve([]), 1800))]),
+      wikiPromise,
     ]);
-    const articles = await wikiPromise;
-    if (!fresh.length && !articles.length) throw new Error('пустая выдача');
 
-    // Смешиваем: свежие ссылки и статьи Википедии, без повторов.
     const rows = [];
     const seen = new Set();
     const add = (row) => {
+      if (!row) return;
       const key = row.url.replace(/#.*$/, '').replace(/\/$/, '');
       if (!row.title || !key || seen.has(key)) return;
       seen.add(key);
       rows.push(row);
     };
-    const max = Math.max(articles.length, fresh.length);
-    for (let index = 0; index < max; index += 1) {
-      if (articles[index]) add(articles[index]);
-      if (articles[index + 1]) add(articles[index + 1]);
-      if (fresh[index]) add(fresh[index]);
-    }
+
+    // Сначала настоящая веб-выдача, затем новости и Википедия как дополнение.
+    const web = [...serp, ...proxySerp];
+    web.slice(0, 10).forEach(add);
+    fresh.slice(0, 2).forEach(add);
+    web.slice(10).forEach(add);
+    fresh.slice(2).forEach(add);
+    // Википедия только добивает список: без неё страница не должна остаться пустой.
+    articles.slice(0, web.length ? 6 : 12).forEach(add);
+
+    if (!rows.length) throw new Error('пустая выдача');
     return { results: rows.slice(0, 20) };
   });
 }
