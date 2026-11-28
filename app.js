@@ -1,4 +1,12 @@
-/* MetroSearch 3.0 — запуск и события интерфейса */
+/* MetroSearch 3.1 — запуск и события интерфейса */
+
+for (const href of ['./css/patch.css', './css/patch2.css']) {
+  if (document.querySelector(`link[href="${href}"]`)) continue;
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = href;
+  document.head.append(link);
+}
 
 import { el, setLoading, state, urlFor } from './js/state.js';
 import { go, readLocation, render, setBeforeRender } from './js/router.js';
@@ -10,6 +18,8 @@ import { guard } from './js/profanity.js';
 import { bindDash, closeDash } from './js/dash.js';
 import { bindPanel, initTheme, openPanel } from './js/themes.js';
 import { initPwa } from './js/pwa.js';
+import { bindEggs, resetEggs } from './js/eggs.js';
+import { initSearchBar } from './js/searchbar.js';
 
 initTheme();
 setBeforeRender(closeSuggest);
@@ -17,7 +27,9 @@ bindShare();
 bindSuggest();
 bindDash();
 bindPanel(openPanel);
+bindEggs();
 initPwa();
+initSearchBar();
 
 el.form?.addEventListener('submit', (event) => {
   event.preventDefault();
@@ -40,6 +52,7 @@ el.hero?.addEventListener('click', (event) => {
   const link = event.target.closest('[data-home]');
   if (!link) return;
   event.preventDefault();
+  resetEggs();
   el.input.value = '';
   go({ q: '', tab: 'web', page: 1 });
 });
@@ -78,6 +91,11 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     if (sheetIsOpen()) {
       closeSheet();
+      return;
+    }
+    const seSheet = document.getElementById('seSheet');
+    if (seSheet && !seSheet.hidden) {
+      seSheet.hidden = true;
       return;
     }
     if (el.wallPanel && !el.wallPanel.hidden) {
