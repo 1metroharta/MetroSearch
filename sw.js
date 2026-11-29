@@ -1,6 +1,6 @@
 /* MetroSearch 3.1 — офлайн-оболочка */
 
-const CACHE = 'metrosearch-v3-7';
+const CACHE = 'metrosearch-v3-8';
 const SHELL = [
   './',
   './index.html',
@@ -88,18 +88,41 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Картинки и шрифты — из кэша (они не меняются), остальное (скрипты, стили,
+  // данные) — сначала из сети: иначе после обновления сайта браузер продолжает
+  // отдавать старые файлы, и правки «не загружаются».
+  const fromCacheFirst = /\.(png|jpe?g|webp|gif|svg|ico|woff2?)$/i.test(url.pathname);
+
+  if (fromCacheFirst) {
+    event.respondWith(
+      caches.match(request).then(
+        (cached) =>
+          cached ||
+          fetch(request)
+            .then((response) => {
+              if (response && response.ok) {
+                const copy = response.clone();
+                caches.open(CACHE).then((cache) => cache.put(request, copy));
+              }
+              return response;
+            })
+            .catch(() => caches.match('./index.html')),
+      ),
+    );
+    return;
+  }
+
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const network = fetch(request)
-        .then((response) => {
-          if (response && response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => cached || caches.match('./index.html'));
-      return cached || network;
-    }),
+    fetch(request)
+      .then((response) => {
+        if (response && response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      })
+      .catch(() =>
+        caches.match(request).then((hit) => hit || caches.match('./index.html')),
+      ),
   );
 });
