@@ -130,9 +130,51 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 let spatialOn = store.get('wall3d', false) === true;
 let gyroZero = null;
 
+// Положение обоев не прыгает за курсором: цель и текущее значение разделены
+// и сближаются экспоненциально, плавно, независимо от частоты кадров.
+const SMOOTH_MS = 280;
+let targetX = 0;
+let targetY = 0;
+let currentX = 0;
+let currentY = 0;
+let rafId = 0;
+let lastFrame = 0;
+let offTimer = 0;
+
+function paintTilt(x, y) {
+  el.html.style.setProperty('--tilt-x', x.toFixed(4));
+  el.html.style.setProperty('--tilt-y', y.toFixed(4));
+}
+
+function step(now) {
+  const dt = lastFrame ? Math.min(64, now - lastFrame) : 16;
+  lastFrame = now;
+  const k = 1 - Math.exp(-dt / SMOOTH_MS);
+  currentX += (targetX - currentX) * k;
+  currentY += (targetY - currentY) * k;
+  const settled = Math.abs(targetX - currentX) < 0.0015 && Math.abs(targetY - currentY) < 0.0015;
+  if (settled) {
+    currentX = targetX;
+    currentY = targetY;
+    paintTilt(currentX, currentY);
+    rafId = 0;
+    lastFrame = 0;
+    return;
+  }
+  paintTilt(currentX, currentY);
+  rafId = requestAnimationFrame(step);
+}
+
+function queueTilt() {
+  if (rafId) return;
+  lastFrame = 0;
+  rafId = requestAnimationFrame(step);
+}
+
 function setTilt(x, y) {
-  el.html.style.setProperty('--tilt-x', x.toFixed(3));
-  el.html.style.setProperty('--tilt-y', y.toFixed(3));
+  targetX = clamp(x, -1, 1);
+  targetY = clamp(y, -1, 1);
+  queueTilt();
 }
 
 function resetTilt() {
@@ -142,9 +184,11 @@ function resetTilt() {
 
 function onPointerMove(event) {
   if (!spatialOn || event.pointerType === 'touch' || event.pointerType === 'pen') return;
+  // Пока открыта панель оформления, обои за ней всё равно не видно.
+  if (el.wallPanel && !el.wallPanel.hidden) return;
   setTilt(
-    clamp((event.clientX / Math.max(1, window.innerWidth) - 0.5) * 2, -1, 1),
-    clamp((event.clientY / Math.max(1, window.innerHeight) - 0.5) * 2, -1, 1),
+    (event.clientX / Math.max(1, window.innerWidth) - 0.5) * 2,
+    (event.clientY / Math.max(1, window.innerHeight) - 0.5) * 2,
   );
 }
 
@@ -152,29 +196,40 @@ function onDeviceOrientation(event) {
   if (!spatialOn) return;
   if (event.gamma == null && event.beta == null) return;
   if (gyroZero === null && event.beta != null) gyroZero = event.beta;
-  const x = clamp((event.gamma || 0) / 32, -1, 1);
-  const y = clamp(((event.beta ?? gyroZero ?? 45) - (gyroZero ?? 45)) / 32, -1, 1);
+  const x = (event.gamma || 0) / 32;
+  const y = ((event.beta ?? gyroZero ?? 45) - (gyroZero ?? 45)) / 32;
   setTilt(x, y);
 }
 
 export function initSpatial() {
   el.body.classList.toggle('has-3d', spatialOn);
+  if (spatialOn) paintTilt(currentX, currentY);
   window.addEventListener('pointermove', onPointerMove, { passive: true });
   window.addEventListener('deviceorientation', onDeviceOrientation, { passive: true });
   window.addEventListener('blur', resetTilt);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) resetTilt();
+  });
 }
 
 export function setSpatial(on) {
   spatialOn = on === true;
   store.set('wall3d', spatialOn);
-  el.body.classList.toggle('has-3d', spatialOn);
-  if (!spatialOn) {
-    resetTilt();
+  clearTimeout(offTimer);
+  if (spatialOn) {
+    el.body.classList.add('has-3d');
+    paintTilt(currentX, currentY);
+    // iOS отдаёт датчик наклона только после разрешения из жеста пользователя.
+    const request = window.DeviceOrientationEvent?.requestPermission;
+    if (typeof request === 'function') request.call(window.DeviceOrientationEvent).catch(() => {});
     return;
   }
-  // iOS отдаёт датчик наклона только после разрешения из жеста пользователя.
-  const request = window.DeviceOrientationEvent?.requestPermission;
-  if (typeof request === 'function') request.call(window.DeviceOrientationEvent).catch(() => {});
+  // Сначала плавно возвращаем обои в исходное положение, и только потом
+  // снимаем класс — иначе картинка дёргается в момент выключения.
+  resetTilt();
+  offTimer = setTimeout(() => {
+    if (!spatialOn) el.body.classList.remove('has-3d');
+  }, 420);
 }
 
 export function initTheme() {
@@ -250,6 +305,37 @@ export function openPanel() {
   if (el.wallPanel) el.wallPanel.hidden = false;
 }
 
+// Обновляет только отметки выбранного, не пересобирая панель: иначе
+// список обоев прокручивался к началу и выбор из нижней половины терялся.
+function syncPanel() {
+  const panel = el.wallPanel;
+  if (!panel) return;
+  const theme = currentTheme();
+  const wall = currentWall();
+  const daily = store.get('wallDaily', false) === true;
+  const spatial = store.get('wall3d', false) === true;
+  panel.querySelector('[data-theme-auto]')?.classList.toggle('is-on', isAutoTheme());
+  panel.querySelectorAll('[data-theme-id]').forEach((chip) => {
+    chip.classList.toggle('is-on', !isAutoTheme() && chip.dataset.themeId === theme);
+  });
+  panel.querySelectorAll('[data-wall-id]').forEach((pic) => {
+    pic.classList.toggle('is-on', pic.dataset.wallId === wall);
+  });
+  panel.querySelector('.wallPic--add')?.classList.toggle('is-on', wall === 'custom');
+  panel.querySelector('[data-wall-daily]')?.classList.toggle('is-on', daily);
+  panel.querySelector('[data-wall-3d]')?.classList.toggle('is-on', spatial);
+}
+
+// Полная перерисовка нужна только когда меняется превью своего фото:
+// сохраняем прокрутку, чтобы панель не отскакивала вверх.
+function repaintPanel() {
+  const card = el.wallPanel?.querySelector('.sheet__card');
+  const top = card ? card.scrollTop : 0;
+  paintPanel();
+  const next = el.wallPanel?.querySelector('.sheet__card');
+  if (next) next.scrollTop = top;
+}
+
 export function bindPanel(open) {
   el.wallBtn?.addEventListener('click', open);
 
@@ -260,21 +346,21 @@ export function bindPanel(open) {
     }
     if (event.target.closest('[data-theme-auto]')) {
       useSystemTheme();
-      paintPanel();
+      syncPanel();
       toast('Тема как в системе');
       return;
     }
     const chip = event.target.closest('[data-theme-id]');
     if (chip) {
       applyTheme(chip.dataset.themeId);
-      paintPanel();
+      syncPanel();
       return;
     }
     const wall = event.target.closest('[data-wall-id]');
     if (wall) {
       store.set('wallDaily', false);
       applyWall(wall.dataset.wallId);
-      paintPanel();
+      syncPanel();
       toast('Обои обновлены');
       return;
     }
@@ -282,13 +368,13 @@ export function bindPanel(open) {
       const photos = WALLS.filter((item) => item.u);
       store.set('wallDaily', false);
       applyWall(photos[Math.floor(Math.random() * photos.length)].id);
-      paintPanel();
+      syncPanel();
       return;
     }
     if (event.target.closest('[data-wall-3d]')) {
       const next = store.get('wall3d', false) !== true;
       setSpatial(next);
-      paintPanel();
+      syncPanel();
       toast(next ? '3D-эффект включён — наклоните телефон' : '3D-эффект выключен');
       return;
     }
@@ -297,7 +383,7 @@ export function bindPanel(open) {
       store.set('wallDaily', next);
       if (!next) store.set('wall', 'auto');
       applyWall(currentWall());
-      paintPanel();
+      syncPanel();
       toast(next ? 'Обои будут меняться каждый день' : 'Смена обоев выключена');
     }
   });
@@ -318,7 +404,7 @@ export function bindPanel(open) {
           const saved = store.set('wallCustom', canvas.toDataURL('image/jpeg', 0.78));
           store.set('wallDaily', false);
           applyWall('custom');
-          paintPanel();
+          repaintPanel();
           toast(saved ? 'Свои обои установлены' : 'Не хватило места в браузере — фото не сохранено');
         } catch {
           toast('Не удалось сохранить фото');
