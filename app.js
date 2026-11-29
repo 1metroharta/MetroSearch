@@ -1,6 +1,6 @@
 /* MetroSearch 3.1 — запуск и события интерфейса */
 
-for (const href of ['./css/patch.css', './css/patch2.css']) {
+for (const href of ['./css/patch.css', './css/patch2.css', './css/patch3.css']) {
   if (document.querySelector(`link[href="${href}"]`)) continue;
   const link = document.createElement('link');
   link.rel = 'stylesheet';
