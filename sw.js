@@ -1,6 +1,6 @@
-/* MetroSearch 3.1 — офлайн-оболочка */
+/* MetroSearch 1.3.5 — офлайн-оболочка */
 
-const CACHE = 'metrosearch-v3-9';
+const CACHE = 'metrosearch-v13-5';
 const SHELL = [
   './',
   './index.html',
@@ -20,6 +20,7 @@ const SHELL = [
   './css/patch.css',
   './css/patch2.css',
   './css/patch3.css',
+  './css/patch4.css',
   './js/state.js',
   './js/util.js',
   './js/profanity.js',
@@ -46,6 +47,7 @@ const SHELL = [
   './js/dash.js',
   './js/suggest.js',
   './js/router.js',
+  './js/updates.js',
 ];
 
 self.addEventListener('install', (event) => {
@@ -67,6 +69,31 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+self.addEventListener('message', (event) => {
+  // Центр обновлений просит нового воркера сразу занять место старого.
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+});
+
+// Сеть, но не дольше таймаута: на медленном соединении страница
+// открывается из кэша, а не висит пустой.
+const NET_TIMEOUT = 6000;
+
+function fromNetwork(request) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('slow')), NET_TIMEOUT);
+    fetch(request).then(
+      (response) => {
+        clearTimeout(timer);
+        resolve(response);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;
@@ -76,7 +103,7 @@ self.addEventListener('fetch', (event) => {
   // Страницы — сначала из сети: после обновления сайта правки видны сразу.
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fromNetwork(request)
         .then((response) => {
           if (response && response.ok) {
             const copy = response.clone();
@@ -114,7 +141,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   event.respondWith(
-    fetch(request)
+    fromNetwork(request)
       .then((response) => {
         if (response && response.ok) {
           const copy = response.clone();

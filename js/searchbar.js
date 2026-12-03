@@ -159,8 +159,12 @@ function openHelp() {
   });
 }
 
+const wideScreen = () => window.matchMedia('(min-width: 901px)').matches;
+
 export function initSearchBar() {
-  if (!shouldShow()) return;
+  // На компьютере полоса на всю ширину только мешает: там поиск и так
+  // добавляется в браузере, а страница должна начинаться с самого верха.
+  if (wideScreen() || !shouldShow()) return;
   const bar = document.createElement('div');
   bar.className = 'seBar';
   bar.id = 'seBar';
@@ -175,6 +179,12 @@ export function initSearchBar() {
   sync();
   window.addEventListener('resize', sync);
   window.addEventListener('orientationchange', sync);
+  window.addEventListener('resize', () => {
+    if (!wideScreen()) return;
+    bar.remove();
+    document.body.classList.remove('has-sebar');
+    document.documentElement.style.removeProperty('--sebar-h');
+  });
   bar.addEventListener('click', (event) => {
     if (event.target.closest('[data-se-x]')) {
       store.set(DISMISS_KEY, true);

@@ -1,6 +1,6 @@
-/* MetroSearch 3.1 — запуск и события интерфейса */
+/* MetroSearch 1.3.5 — запуск и события интерфейса */
 
-for (const href of ['./css/patch.css', './css/patch2.css', './css/patch3.css']) {
+for (const href of ['./css/patch.css', './css/patch2.css', './css/patch3.css', './css/patch4.css']) {
   if (document.querySelector(`link[href="${href}"]`)) continue;
   const link = document.createElement('link');
   link.rel = 'stylesheet';
@@ -8,7 +8,7 @@ for (const href of ['./css/patch.css', './css/patch2.css', './css/patch3.css']) 
   document.head.append(link);
 }
 
-import { el, setLoading, state, urlFor } from './js/state.js';
+import { el, setLoading, state, TABS, urlFor } from './js/state.js';
 import { go, readLocation, render, setBeforeRender } from './js/router.js';
 import { bindSuggest, closeSuggest } from './js/suggest.js';
 import { loadMoreImages } from './js/view-images.js';
@@ -20,6 +20,7 @@ import { bindPanel, initTheme, openPanel } from './js/themes.js';
 import { initPwa } from './js/pwa.js';
 import { bindEggs, resetEggs } from './js/eggs.js';
 import { initSearchBar } from './js/searchbar.js';
+import { closeUpdates, initUpdates } from './js/updates.js';
 
 initTheme();
 setBeforeRender(closeSuggest);
@@ -30,6 +31,7 @@ bindPanel(openPanel);
 bindEggs();
 initPwa();
 initSearchBar();
+initUpdates();
 
 el.form?.addEventListener('submit', (event) => {
   event.preventDefault();
@@ -102,6 +104,10 @@ document.addEventListener('keydown', (event) => {
       el.wallPanel.hidden = true;
       return;
     }
+    if (el.updPanel && !el.updPanel.hidden) {
+      closeUpdates();
+      return;
+    }
     if (state.dashOpen) {
       closeDash();
       return;
@@ -116,6 +122,21 @@ document.addEventListener('keydown', (event) => {
   event.preventDefault();
   el.input.focus();
   el.input.select();
+});
+
+// Клавиши для компьютера: Ctrl/⌘ + K — в поиск, Alt + 1…5 — разделы.
+document.addEventListener('keydown', (event) => {
+  const mod = event.metaKey || event.ctrlKey;
+  if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    el.input.focus();
+    el.input.select();
+    return;
+  }
+  if (event.altKey && !mod && /^[1-5]$/.test(event.key) && state.q) {
+    event.preventDefault();
+    go({ q: state.q, tab: TABS[Number(event.key) - 1], page: 1 });
+  }
 });
 
 window.addEventListener('popstate', () => render());
