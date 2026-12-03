@@ -1,0 +1,444 @@
+/* MetroSearch 1.3.5 — раскладка для компьютера, центр обновлений, ускорение */
+
+/* --- прокрутка: sticky-элементы работают, страница не дёргается ----------- */
+body {
+  overflow-x: clip;
+  scrollbar-gutter: stable;
+}
+
+html {
+  scroll-padding-top: 72px;
+}
+
+/* --- центр обновлений: кнопка в углу и панель --------------------------- */
+
+.topLeft {
+  align-items: center;
+}
+
+#updBtn {
+  position: relative;
+}
+
+.updDot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 2px solid var(--card);
+  background: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+  animation: updPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes updPulse {
+  50% {
+    transform: scale(1.25);
+    opacity: 0.72;
+  }
+}
+
+#updPanel .sheet__card {
+  width: min(560px, 100%);
+}
+
+.updVersion {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: 2px;
+  margin-left: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.updState {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 9px;
+  margin: 15px 0 13px;
+}
+
+.updCell {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ink) 3%, var(--card));
+}
+
+.updCell small {
+  display: block;
+  color: var(--faint);
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.updCell b {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.94rem;
+  font-weight: 660;
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.updCell b.is-ok {
+  color: var(--green);
+}
+
+.updCell b.is-new {
+  color: var(--accent);
+}
+
+.updActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.updActions .btn {
+  padding: 9px 15px;
+  font-size: 0.87rem;
+}
+
+.updActions .btn:disabled {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.updNote {
+  margin-top: 10px;
+  min-height: 1.35em;
+  color: var(--muted);
+  font-size: 0.83rem;
+  line-height: 1.45;
+}
+
+.updNote.is-ok {
+  color: var(--green);
+}
+
+.updNote.is-error {
+  color: var(--accent);
+}
+
+.updWhats {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.updWhats h3 {
+  margin-bottom: 8px;
+  color: var(--faint);
+  font-size: 0.71rem;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.updWhat {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.updWhat:first-of-type {
+  border-top: 0;
+  padding-top: 2px;
+}
+
+.updWhat__v {
+  display: inline-flex;
+  margin-bottom: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+  font-size: 0.71rem;
+  font-weight: 700;
+}
+
+.updWhat ul {
+  padding-left: 16px;
+  list-style: disc;
+  color: var(--muted);
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.updWhat li {
+  margin: 2px 0;
+}
+
+.updFoot {
+  margin-top: 14px;
+  color: var(--faint);
+  font-size: 0.76rem;
+  line-height: 1.5;
+}
+
+/* --- ускорение выдачи: тяжёлые блоки рисуются по мере появления ---------- */
+.list > .item,
+.newsList > .newsItem,
+.wallGrid--photo > .wallPic,
+.gallery > *,
+.route > .station,
+.histRow {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 150px;
+}
+
+/* --- компьютер (широкий экран) ------------------------------------------ */
+
+@media (min-width: 901px) {
+  /* Убираем мобильные полосы и кнопки: баннер поисковика, установку и ссылки
+     в нижней строке. Метаданные выдачи остаются. */
+  #seBar,
+  .install,
+  .foot a,
+  .foot .dot {
+    display: none !important;
+  }
+
+  .foot {
+    justify-content: flex-start;
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 16px 26px 22px;
+    border-top: 1px solid var(--line);
+    background: transparent;
+  }
+
+  body.has-sebar {
+    --sebar-h: 0px;
+  }
+
+  /* Шапка */
+  .hero {
+    width: 100%;
+    max-width: 1040px;
+    margin: 0 auto;
+  }
+
+  body[data-view="home"] .hero {
+    flex: 1 1 auto;
+    justify-content: center;
+    gap: 20px;
+    padding: clamp(56px, 15vh, 150px) 32px 30px;
+  }
+
+  body[data-view="home"] .brand {
+    gap: 14px;
+  }
+
+  body[data-view="home"] .brand__mark {
+    width: 54px;
+    height: 54px;
+    border-radius: 16px;
+  }
+
+  body[data-view="home"] .brand__text {
+    font-size: clamp(2rem, 3.4vw, 2.7rem);
+  }
+
+  body[data-view="home"] .search {
+    max-width: 660px;
+  }
+
+  body[data-view="home"] .hero__tagline {
+    font-size: 0.95rem;
+  }
+
+  /* «Линия маршрута» — спокойная строка под поиском, а не кнопка внизу */
+  body[data-view="home"] .dashHint {
+    position: static;
+    transform: none;
+    margin-top: 0;
+    padding: 4px 10px;
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+    color: var(--muted);
+    font-size: 0.86rem;
+    font-weight: 600;
+    animation: none;
+  }
+
+  body[data-view="home"] .dashHint:hover {
+    color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+  }
+
+  /* Верхняя строка результатов: без огромной шапки, справа место под кнопки */
+  body[data-view="results"] .hero {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 12px 22px;
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 12px 88px 12px 26px;
+    border-bottom: 0;
+    background: transparent;
+    backdrop-filter: none;
+    animation: fadeIn 0.25s ease;
+  }
+
+  body[data-view="results"] .brand {
+    gap: 9px;
+  }
+
+  body[data-view="results"] .brand__mark {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+  }
+
+  body[data-view="results"] .brand__text {
+    font-size: 1.02rem;
+  }
+
+  body[data-view="results"] .search {
+    max-width: none;
+    padding: 4px 5px 4px 14px;
+    box-shadow: var(--shadow-sm);
+  }
+
+  body[data-view="results"] .search__go {
+    padding: 8px 14px;
+    font-size: 0.88rem;
+  }
+
+  body[data-view="results"] .search__go span {
+    display: inline;
+  }
+
+  /* Кнопка оформления и обновлений больше не исчезает после поиска */
+  .topLeft {
+    top: 16px;
+    left: auto;
+    right: 22px;
+    flex-direction: row;
+    gap: 8px;
+  }
+
+  body[data-view="results"] .topLeft {
+    display: flex;
+  }
+
+  .iconBtn {
+    width: 38px;
+    height: 38px;
+  }
+
+  .iconBtn svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  /* Вкладки — компактные пилюли, а не широкая полоса на всю страницу */
+  .tabs {
+    top: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .tabs__inner {
+    max-width: 1040px;
+    gap: 10px;
+    padding: 0 26px;
+  }
+
+  .tabs__list {
+    gap: 3px;
+  }
+
+  .tab {
+    margin: 8px 0;
+    padding: 6px 13px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    font-size: 0.86rem;
+    font-weight: 620;
+  }
+
+  .tab svg {
+    width: 14px;
+    height: 14px;
+    margin-right: 5px;
+  }
+
+  .tab::after {
+    display: none;
+  }
+
+  .tab:hover {
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+  }
+
+  .tab.is-active {
+    border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+    background: color-mix(in srgb, var(--accent) 11%, transparent);
+    color: var(--accent);
+  }
+
+  .tabs__share {
+    margin: 8px 0;
+    padding: 6px 12px;
+    font-size: 0.79rem;
+  }
+
+  /* Лента результатов */
+  .wrap {
+    max-width: 860px;
+    padding: 24px 26px 110px;
+  }
+
+  .wrap--wide {
+    max-width: 1120px;
+  }
+
+  .item {
+    padding: 15px 0 16px;
+  }
+
+  .item__title {
+    font-size: 1.06rem;
+  }
+
+  .meta {
+    margin-bottom: 14px;
+  }
+
+  /* Карты на широком экране */
+  #map {
+    height: 420px;
+  }
+
+  /* Панель оформления — без пустых полос */
+  #wallPanel .sheet__card {
+    padding: 30px clamp(26px, 5vw, 64px) 70px;
+  }
+
+  .wallGrid--photo {
+    grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
+    gap: 12px;
+  }
+
+  .themeGrid {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  }
+
+  .panelToggles {
+    max-width: 720px;
+  }
+}

@@ -20,6 +20,8 @@ export function installed() {
 
 function showBanner() {
   if (!el.install || installed() || !deferred) return;
+  // На компьютере установка — это закладка, баннер внизу только мешает.
+  if (window.matchMedia('(min-width: 901px)').matches) return;
   el.install.classList.add('is-shown');
   el.install.hidden = false;
 }
