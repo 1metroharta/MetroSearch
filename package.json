@@ -1,6 +1,6 @@
 {
   "name": "metrosearch",
-  "version": "2.0.0",
+  "version": "1.3.5",
   "private": true,
   "description": "MetroSearch — поисковик: веб, фото, видео, новости, карты и Metro AI",
   "type": "module",

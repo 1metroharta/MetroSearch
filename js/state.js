@@ -34,6 +34,8 @@ export const el = {
   dashClose: $('#dashClose'),
   wallBtn: $('#wallBtn'),
   wallPanel: $('#wallPanel'),
+  updBtn: $('#updBtn'),
+  updPanel: $('#updPanel'),
   install: $('#install'),
 };
 
