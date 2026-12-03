@@ -5,8 +5,8 @@ import { toast } from './share.js';
 
 export const VERSION = '1.3.5';
 
-// Имя кэша, которое сервис-воркер этой сборки записывает в sw.js.
-const BUILD_CACHE = 'metrosearch-v13-5';
+// Имя кэша, которое сервис-воркер этой сборки пишет в sw.js.
+const BUILD_CACHE = 'metrosearch-v13-6';
 
 const WHATS_NEW = [
   {
@@ -18,6 +18,7 @@ const WHATS_NEW = [
       'Горячие клавиши: Ctrl/⌘ + K — поиск, Alt + 1…5 — разделы',
       'Выдача прокручивается плавнее: тяжёлые блоки рисуются по мере появления',
       'Кнопка оформления больше не пропадает на компьютере после поиска',
+      'Главная на компьютере снова по центру экрана, без пустой полосы снизу',
     ],
   },
   {
@@ -32,10 +33,22 @@ const WHATS_NEW = [
 
 let registration = null;
 let waiting = null;
+// Что реально работает в браузере: спрашиваем у самого воркера.
+let active = null;
 let remoteCache = '';
+let remoteVersion = '';
 let busy = false;
+let pending = false;
+let checkedOnce = false;
 
 const online = () => navigator.onLine;
+
+function withTimeout(promise, ms, fallback) {
+  return Promise.race([
+    Promise.resolve(promise).catch(() => fallback),
+    new Promise((resolve) => setTimeout(() => resolve(fallback), ms)),
+  ]);
+}
 
 function escaped(text) {
   return String(text).replace(/[&<>"']/g, (ch) => ({
@@ -48,7 +61,36 @@ function escaped(text) {
 }
 
 function fresh() {
-  return Boolean(waiting) || Boolean(remoteCache && remoteCache !== BUILD_CACHE);
+  if (waiting) return true;
+  if (active && remoteVersion) {
+    // Воркер новее страницы: открыта старая копия — нужна перезагрузка.
+    if (active.version && active.version !== VERSION) return true;
+    if (active.version && active.version !== remoteVersion) return true;
+    if (active.cache && remoteCache && active.cache !== remoteCache) return true;
+    return false;
+  }
+  // Воркер ещё не управляет страницей — сравниваем с версией самой страницы.
+  if (remoteVersion && remoteVersion !== VERSION) return true;
+  return Boolean(remoteCache && remoteCache !== BUILD_CACHE);
+}
+
+function askWorker() {
+  const worker = navigator.serviceWorker?.controller;
+  if (!worker || typeof MessageChannel !== 'function') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    const timer = setTimeout(() => resolve(null), 3000);
+    channel.port1.onmessage = (event) => {
+      clearTimeout(timer);
+      resolve(event.data && event.data.type === 'BUILD' ? event.data : null);
+    };
+    try {
+      worker.postMessage({ type: 'GET_BUILD' }, [channel.port2]);
+    } catch {
+      clearTimeout(timer);
+      resolve(null);
+    }
+  });
 }
 
 async function cacheCount() {
@@ -73,7 +115,7 @@ async function fillCacheCell() {
   const count = await cacheCount();
   if (!cell.isConnected) return;
   cell.textContent = count === null ? 'недоступен' : count ? `${count} файлов` : 'пусто';
-  cell.className = count ? '' : 'is-ok';
+  cell.className = count ? 'is-ok' : '';
 }
 
 function note(text, tone = '') {
@@ -88,6 +130,12 @@ function markFresh() {
   if (dot) dot.hidden = !fresh();
 }
 
+function nextLabel() {
+  if (waiting) return 'установлено';
+  if (remoteVersion) return remoteVersion;
+  return 'не проверено';
+}
+
 export function paintUpdates() {
   const panel = el.updPanel;
   if (!panel) return;
@@ -97,7 +145,8 @@ export function paintUpdates() {
   const swTone = sw ? (registration?.active ? 'is-ok' : '') : 'is-new';
   const hasNew = fresh();
 
-  const cells = `<div class="updCell"><small>Версия</small><b>${escaped(VERSION)}</b></div>
+  const cells = `<div class="updCell"><small>Установлено</small><b>${escaped(active?.version || VERSION)}</b></div>
+    <div class="updCell"><small>На сайте</small><b class="${hasNew ? 'is-new' : 'is-ok'}">${escaped(nextLabel())}</b></div>
     <div class="updCell"><small>Сеть</small><b class="${online() ? 'is-ok' : 'is-new'}">${online() ? 'онлайн' : 'офлайн'}</b></div>
     <div class="updCell"><small>Офлайн-режим</small><b class="${swTone}">${escaped(swLabel)}</b></div>
     <div class="updCell"><small>Кэш</small><b data-upd-cache>…</b></div>`;
@@ -124,7 +173,9 @@ export function paintUpdates() {
       <button class="btn btn--primary" type="button" data-upd-apply${hasNew ? '' : ' hidden'}>Обновить</button>
       <button class="btn btn--ghost" type="button" data-upd-clear>Очистить кэш</button>
     </div>
-    <p class="updNote" data-upd-note>${hasNew ? 'Найдено обновление.' : 'Готово к проверке.'}</p>
+    <p class="updNote" data-upd-note>${
+      hasNew ? 'Найдено обновление.' : checkedOnce ? 'У вас последняя версия.' : 'Нажмите «Проверить обновления».'
+    }</p>
     <div class="updWhats">
       <h3>Что нового</h3>
       ${whats}
@@ -135,20 +186,55 @@ export function paintUpdates() {
   fillCacheCell();
 }
 
-async function readRemoteCache() {
+async function readRemote() {
   try {
-    const response = await fetch('./sw.js', { cache: 'no-store' });
-    if (!response.ok) return '';
-    const text = await response.text();
-    const match = text.match(/CACHE\s*=\s*'([^']+)'/);
-    return match ? match[1] : '';
+    const response = await withTimeout(
+      fetch(`./sw.js?t=${Date.now()}`, { cache: 'no-store' }),
+      7000,
+      null,
+    );
+    if (!response || !response.ok) return;
+    const text = await withTimeout(response.text(), 5000, '');
+    const cache = text.match(/CACHE\s*=\s*'([^']+)'/);
+    const version = text.match(/VERSION\s*=\s*'([^']+)'/);
+    remoteCache = cache ? cache[1] : '';
+    remoteVersion = version ? version[1] : '';
   } catch {
-    return '';
+    /* нет сети или файл не отдался */
   }
 }
 
+function waitForWaiting(reg, ms) {
+  if (reg.waiting) return Promise.resolve(reg.waiting);
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (worker) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(worker || reg.waiting || null);
+    };
+    const timer = setTimeout(() => finish(null), ms);
+    reg.addEventListener(
+      'updatefound',
+      () => {
+        const worker = reg.installing;
+        if (!worker) return;
+        worker.addEventListener('statechange', () => {
+          if (worker.state === 'installed') finish(reg.waiting || worker);
+        });
+      },
+      { once: true },
+    );
+  });
+}
+
 async function check(manual = true) {
-  if (busy) return;
+  if (busy) {
+    // Повторное нажатие не игнорируем: проверим ещё раз, когда закончится текущая.
+    if (manual) pending = true;
+    return;
+  }
   busy = true;
   const button = el.updPanel?.querySelector('[data-upd-check]');
   if (button) button.disabled = true;
@@ -156,21 +242,23 @@ async function check(manual = true) {
 
   try {
     if (!online()) throw new Error('offline');
-    remoteCache = await readRemoteCache();
+
+    await readRemote();
 
     if ('serviceWorker' in navigator) {
-      const reg = await navigator.serviceWorker.getRegistration();
+      active = await askWorker();
+      const reg = await withTimeout(navigator.serviceWorker.getRegistration(), 4000, null);
       if (reg) {
         registration = reg;
-        try {
-          await reg.update();
-        } catch {
-          /* браузер уже проверяет обновление */
-        }
-        waiting = reg.waiting || null;
+        const before = reg.waiting;
+        await withTimeout(reg.update(), 6000, null);
+        waiting = reg.waiting || before || null;
+        if (!waiting) waiting = await waitForWaiting(reg, 4000);
+        active = (await askWorker()) || active;
       }
     }
 
+    checkedOnce = true;
     markFresh();
     if (el.updPanel && !el.updPanel.hidden) {
       paintUpdates();
@@ -191,6 +279,10 @@ async function check(manual = true) {
     busy = false;
     const next = el.updPanel?.querySelector('[data-upd-check]');
     if (next) next.disabled = false;
+    if (pending) {
+      pending = false;
+      check(false);
+    }
   }
 }
 
@@ -202,7 +294,7 @@ async function apply() {
   note('Устанавливаю обновление…');
   try {
     if (!registration && 'serviceWorker' in navigator) {
-      registration = await navigator.serviceWorker.getRegistration();
+      registration = await withTimeout(navigator.serviceWorker.getRegistration(), 4000, null);
     }
     waiting = registration?.waiting || null;
 
@@ -213,11 +305,7 @@ async function apply() {
       return;
     }
 
-    try {
-      await registration?.update();
-    } catch {
-      /* уже обновляется */
-    }
+    await withTimeout(registration?.update(), 6000, null);
     location.reload();
   } catch {
     note('Не удалось установить обновление — перезагрузите страницу.', 'error');
@@ -232,13 +320,12 @@ async function clearCache() {
   note('Очищаю кэш…');
   try {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((key) => key.startsWith('metrosearch')).map((key) => caches.delete(key)));
-    try {
-      await registration?.update();
-    } catch {
-      /* обновимся при следующем заходе */
-    }
+    await Promise.all(
+      keys.filter((key) => key.startsWith('metrosearch')).map((key) => caches.delete(key)),
+    );
+    await withTimeout(registration?.update(), 6000, null);
     remoteCache = '';
+    remoteVersion = '';
     waiting = registration?.waiting || null;
     markFresh();
     paintUpdates();
@@ -253,6 +340,7 @@ export function openUpdates() {
   if (!el.updPanel) return;
   paintUpdates();
   el.updPanel.hidden = false;
+  // Тихая проверка: не перебивает надпись, но сразу наполняет «На сайте».
   check(false);
 }
 
@@ -292,9 +380,10 @@ export function initUpdates() {
 
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.ready
-      .then((reg) => {
+      .then(async (reg) => {
         registration = reg;
         waiting = reg.waiting || null;
+        active = await askWorker();
         markFresh();
       })
       .catch(() => {});

@@ -1,12 +1,14 @@
 /* MetroSearch 1.3.5 — офлайн-оболочка */
 
-const CACHE = 'metrosearch-v13-5';
+const VERSION = '1.3.5';
+const CACHE = 'metrosearch-v13-6';
 const SHELL = [
   './',
   './index.html',
   './app.js',
   './manifest.webmanifest',
   './opensearch.xml',
+  './version.json',
   './favicon.svg',
   './css/base.css',
   './css/themes.css',
@@ -70,8 +72,14 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
+  const data = event.data || {};
   // Центр обновлений просит нового воркера сразу занять место старого.
-  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+  if (data.type === 'SKIP_WAITING') self.skipWaiting();
+  // Страница спрашивает, какая версия реально работает в браузере.
+  if (data.type === 'GET_BUILD') {
+    const port = event.ports && event.ports[0];
+    if (port) port.postMessage({ type: 'BUILD', version: VERSION, cache: CACHE });
+  }
 });
 
 // Сеть, но не дольше таймаута: на медленном соединении страница
